@@ -61,34 +61,39 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force shots | Out-Null
-          $outDir = Join-Path (Get-Location) 'build'
+          $root = (Get-Location).Path
+          $outDir = Join-Path $root 'build'
           $exe = Join-Path $outDir 'aurora_hub.exe'
-          $log = Join-Path (Get-Location) 'shots\run.log'
-          $states = [ordered]@{
-            'editing'      = 'tab:editing'
-            'building'     = 'tab:building'
-            'movement'     = 'tab:movement'
-            'utility'      = 'tab:utility'
-            'aim'          = 'tab:aim'
-            'keys'         = 'tab:keys'
-            'overview'     = 'overview'
-            'settings'     = 'settings'
-            'about'        = 'about'
-            'tune'         = 'tune:editing:dragEdit'
-            'search'       = 'search:reset'
-            'running'      = 'running:editing'
-            'bgfade'       = 'bgfade'
-            'bgplain'      = 'bgplain'
-            'cursor-light' = 'light:0.28:0.30'
-          }
+          $log = Join-Path $root 'shots\run.log'
+          # Array of pairs (name, QA mode). Do not use a dictionary here: a state
+          # named 'keys' would shadow the dictionary .Keys property.
+          $states = @(
+            @('editing', 'tab:editing'),
+            @('building', 'tab:building'),
+            @('movement', 'tab:movement'),
+            @('utility', 'tab:utility'),
+            @('aim', 'tab:aim'),
+            @('keys', 'tab:keys'),
+            @('overview', 'overview'),
+            @('settings', 'settings'),
+            @('about', 'about'),
+            @('tune', 'tune:editing:dragEdit'),
+            @('search', 'search:reset'),
+            @('running', 'running:editing'),
+            @('bgfade', 'bgfade'),
+            @('bgplain', 'bgplain'),
+            @('cursor-light', 'light:0.28:0.30')
+          )
           $failed = @()
-          foreach ($name in $states.Keys) {
-            $png = Join-Path (Get-Location) "shots\$name.png"
+          foreach ($s in $states) {
+            $name = $s[0]
+            $mode = $s[1]
+            $png = Join-Path $root "shots\$name.png"
             Remove-Item $png -ErrorAction SilentlyContinue
-            $env:AURORA_QA_MODE = $states[$name]
+            $env:AURORA_QA_MODE = $mode
             $env:AURORA_SHOT = $png
             $env:AURORA_SHOT_DELAY = '3500'
-            Add-Content -Path $log -Value "=== $name ($($states[$name])) ==="
+            Add-Content -Path $log -Value "=== $name ($mode) ==="
             foreach ($backend in @('', 'opengl', 'd3d11')) {
               if ($backend -eq '') {
                 Remove-Item Env:QSG_RHI_BACKEND -ErrorAction SilentlyContinue
@@ -96,15 +101,22 @@ jobs:
                 $env:QSG_RHI_BACKEND = $backend
               }
               Remove-Item $png -ErrorAction SilentlyContinue
-              $p = Start-Process -FilePath $exe -WorkingDirectory $outDir -PassThru -RedirectStandardError "shots\$name.err.log" -RedirectStandardOutput "shots\$name.out.log"
-              if (-not $p.WaitForExit(45000)) {
+              $errFile = Join-Path $root "shots\$name.err.log"
+              $outFile = Join-Path $root "shots\$name.out.log"
+              try {
+                $p = Start-Process -FilePath $exe -WorkingDirectory $outDir -PassThru -RedirectStandardError $errFile -RedirectStandardOutput $outFile
+              } catch {
+                Add-Content -Path $log -Value "backend '$backend': launch error: $_"
+                continue
+              }
+              if (-not $p.WaitForExit(30000)) {
                 $p.Kill()
-                Add-Content -Path $log -Value "backend '$backend': TIMEOUT after 45 s"
+                Add-Content -Path $log -Value "backend '$backend': TIMEOUT after 30 s"
               } else {
                 Add-Content -Path $log -Value "backend '$backend': exit code $($p.ExitCode)"
               }
-              if (Test-Path "shots\$name.err.log") {
-                $err = Get-Content "shots\$name.err.log" -Raw
+              if (Test-Path $errFile) {
+                $err = Get-Content $errFile -Raw
                 if ($err) { Add-Content -Path $log -Value $err.Trim() }
               }
               if (Test-Path $png) { break }
@@ -120,12 +132,12 @@ jobs:
             }
           }
           Get-Content $log
-          Remove-Item shots\*.err.log, shots\*.out.log -ErrorAction SilentlyContinue
+          Remove-Item (Join-Path $root 'shots\*.err.log'), (Join-Path $root 'shots\*.out.log') -ErrorAction SilentlyContinue
           if ($failed.Count -gt 0) {
             Write-Host "Screenshot states that failed: $($failed -join ', ')"
             exit 1
           }
-          Get-ChildItem shots | Select-Object Name, Length
+          Get-ChildItem (Join-Path $root 'shots') | Select-Object Name, Length
 
       - name: Upload screenshots
         if: always()
