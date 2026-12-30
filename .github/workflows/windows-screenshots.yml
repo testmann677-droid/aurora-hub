@@ -74,6 +74,9 @@ jobs:
           Write-Host "QT_ROOT_DIR: $env:QT_ROOT_DIR"
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # rc.exe reads \a in the icon path as a bell escape; double the backslashes.
+          $rcFile = Join-Path $PWD 'build\app.rc'
+          (Get-Content $rcFile -Raw).Replace('\', '\\') | Set-Content $rcFile -NoNewline
 
       - name: Build Release (app and setup stub)
         shell: pwsh
