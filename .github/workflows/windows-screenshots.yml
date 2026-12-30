@@ -90,7 +90,6 @@ jobs:
         run: |
           & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --qmldir qml build\aurora_hub.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item LICENSES.txt build\LICENSES.txt -Force
 
       - name: Capture screenshots, build setup exe, smoke test install
         shell: pwsh
@@ -176,6 +175,7 @@ jobs:
             @('settings-color', 'settings-color'),
             @('about', 'about'),
             @('tune', 'tune:editing:dragEdit'),
+            @('tune-move', 'tune:movement:clickSprint'),
             @('search', 'search:reset'),
             @('running', 'running:editing'),
             @('wild', 'bgwild'),
@@ -215,7 +215,6 @@ jobs:
           if ($inst.ExitCode -ne 0) { throw "Silent install failed with exit code $($inst.ExitCode)" }
           $installedExe = Join-Path $installDir 'aurora_hub.exe'
           if (-not (Test-Path $installedExe)) { throw "Installed exe missing: $installedExe" }
-          if (-not (Test-Path (Join-Path $installDir 'LICENSES.txt'))) { throw 'Installed LICENSES.txt missing' }
           $installedPng = Join-Path $root 'shots\installed.png'
           Remove-Item $installedPng -ErrorAction SilentlyContinue
           $env:AURORA_QA_MODE = 'tab:aim'
