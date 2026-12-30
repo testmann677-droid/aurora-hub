@@ -23,35 +23,46 @@ jobs:
           modules: 'qtshadertools'
           cache: false
 
+      - name: Set up the MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - name: Fetch Inter 4.1 fonts
         shell: pwsh
         run: ./scripts/fetch-fonts.ps1
 
-      - name: Configure (CMake, Visual Studio 17 2022, x64)
+      - name: Configure (CMake, Ninja, x64 Release)
         shell: pwsh
         run: |
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+          Write-Host "cmake: $((Get-Command cmake).Source)"
+          cmake --version
+          Write-Host "ninja: $((Get-Command ninja).Source)"
+          Write-Host "cl: $((Get-Command cl).Source)"
+          Write-Host "QT_ROOT_DIR: $env:QT_ROOT_DIR"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build Release
         shell: pwsh
         run: |
-          cmake --build build --config Release
+          cmake --build build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-Item build\Release\aurora_hub.exe | Select-Object FullName, Length
+          Get-Item build\aurora_hub.exe | Select-Object FullName, Length
 
       - name: Deploy Qt runtime with windeployqt
         shell: pwsh
         run: |
-          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --qmldir qml build\Release\aurora_hub.exe
+          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --qmldir qml build\aurora_hub.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item LICENSES.txt build\Release\LICENSES.txt -Force
+          Copy-Item LICENSES.txt build\LICENSES.txt -Force
 
       - name: Capture screenshots
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force shots | Out-Null
-          $exe = Join-Path (Get-Location) 'build\Release\aurora_hub.exe'
+          $outDir = Join-Path (Get-Location) 'build'
+          $exe = Join-Path $outDir 'aurora_hub.exe'
           $log = Join-Path (Get-Location) 'shots\run.log'
           $states = [ordered]@{
             'editing'      = 'tab:editing'
@@ -85,7 +96,7 @@ jobs:
                 $env:QSG_RHI_BACKEND = $backend
               }
               Remove-Item $png -ErrorAction SilentlyContinue
-              $p = Start-Process -FilePath $exe -WorkingDirectory (Join-Path (Get-Location) 'build\Release') -PassThru -RedirectStandardError "shots\$name.err.log" -RedirectStandardOutput "shots\$name.out.log"
+              $p = Start-Process -FilePath $exe -WorkingDirectory $outDir -PassThru -RedirectStandardError "shots\$name.err.log" -RedirectStandardOutput "shots\$name.out.log"
               if (-not $p.WaitForExit(45000)) {
                 $p.Kill()
                 Add-Content -Path $log -Value "backend '$backend': TIMEOUT after 45 s"
@@ -130,6 +141,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: aurora-hub-windows-x64
-          path: build/Release/
+          path: build/
           if-no-files-found: error
           retention-days: 14
