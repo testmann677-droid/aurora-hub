@@ -9,11 +9,39 @@ jobs:
   windows:
     name: Build on Windows and capture screenshots
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
 
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      # The v2 tree is shipped as a compressed bundle (ci/*.b64) until it replaces the v1 files in main.
+      - name: Restore source bundle
+        shell: pwsh
+        run: |
+          foreach ($line in Get-Content ci\manifest.txt) {
+            $cols = $line -split '\s+', 2
+            if ($cols.Count -ne 2) { continue }
+            $hash = (Get-FileHash $cols[1] -Algorithm SHA256).Hash.ToLower()
+            if ($hash -ne $cols[0]) { throw "Checksum mismatch: $($cols[1])" }
+          }
+          $b64 = ''
+          foreach ($f in Get-ChildItem ci\source.part*.b64 | Sort-Object Name) { $b64 += (Get-Content $f.FullName -Raw).Trim() }
+          [IO.File]::WriteAllBytes("$PWD\source.tar.xz", [Convert]::FromBase64String($b64))
+          tar -xJf source.tar.xz -C .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item source.tar.xz
+
+      - name: Restore icon raster and generate sizes
+        shell: pwsh
+        run: |
+          $b64 = ''
+          foreach ($f in Get-ChildItem ci\icon.part*.b64 | Sort-Object Name) { $b64 += (Get-Content $f.FullName -Raw).Trim() }
+          [IO.File]::WriteAllBytes("$PWD\assets\icons\app-256.png", [Convert]::FromBase64String($b64))
+          python -m pip install --quiet pillow
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/gen-icons.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Install Qt 6.8.3 (MSVC 2022 x64)
         uses: jurplel/install-qt-action@v4
@@ -43,12 +71,12 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Build Release
+      - name: Build Release (app and setup stub)
         shell: pwsh
         run: |
           cmake --build build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-Item build\aurora_hub.exe | Select-Object FullName, Length
+          Get-Item build\aurora_hub.exe, build\aurora_setup_stub.exe | Select-Object FullName, Length
 
       - name: Deploy Qt runtime with windeployqt
         shell: pwsh
@@ -57,43 +85,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item LICENSES.txt build\LICENSES.txt -Force
 
-      - name: Capture screenshots
+      - name: Capture screenshots, build setup exe, smoke test install
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force shots | Out-Null
           $root = (Get-Location).Path
           $outDir = Join-Path $root 'build'
           $exe = Join-Path $outDir 'aurora_hub.exe'
           $log = Join-Path $root 'shots\run.log'
-          # Array of pairs (name, QA mode). Do not use a dictionary here: a state
-          # named 'keys' would shadow the dictionary .Keys property.
-          $states = @(
-            @('editing', 'tab:editing'),
-            @('building', 'tab:building'),
-            @('movement', 'tab:movement'),
-            @('utility', 'tab:utility'),
-            @('aim', 'tab:aim'),
-            @('keys', 'tab:keys'),
-            @('overview', 'overview'),
-            @('settings', 'settings'),
-            @('about', 'about'),
-            @('tune', 'tune:editing:dragEdit'),
-            @('search', 'search:reset'),
-            @('running', 'running:editing'),
-            @('bgfade', 'bgfade'),
-            @('bgplain', 'bgplain'),
-            @('cursor-light', 'light:0.28:0.30')
-          )
-          $failed = @()
-          foreach ($s in $states) {
-            $name = $s[0]
-            $mode = $s[1]
-            $png = Join-Path $root "shots\$name.png"
+
+          function Invoke-Capture {
+            param([string]$Name, [string]$QaMode, [string[]]$AppArgs = @())
+            $png = Join-Path $root "shots\$Name.png"
             Remove-Item $png -ErrorAction SilentlyContinue
-            $env:AURORA_QA_MODE = $mode
+            $env:AURORA_QA_MODE = $QaMode
             $env:AURORA_SHOT = $png
             $env:AURORA_SHOT_DELAY = '3500'
-            Add-Content -Path $log -Value "=== $name ($mode) ==="
+            Add-Content -Path $log -Value "=== $Name ($QaMode) ==="
             foreach ($backend in @('', 'opengl', 'd3d11')) {
               if ($backend -eq '') {
                 Remove-Item Env:QSG_RHI_BACKEND -ErrorAction SilentlyContinue
@@ -101,10 +110,20 @@ jobs:
                 $env:QSG_RHI_BACKEND = $backend
               }
               Remove-Item $png -ErrorAction SilentlyContinue
-              $errFile = Join-Path $root "shots\$name.err.log"
-              $outFile = Join-Path $root "shots\$name.out.log"
+              $errFile = Join-Path $root "shots\$Name.err.log"
+              $outFile = Join-Path $root "shots\$Name.out.log"
+              $spArgs = @{
+                FilePath = $exe
+                WorkingDirectory = $outDir
+                PassThru = $true
+                RedirectStandardError = $errFile
+                RedirectStandardOutput = $outFile
+              }
+              if ($AppArgs.Count -gt 0) {
+                $spArgs['ArgumentList'] = $AppArgs
+              }
               try {
-                $p = Start-Process -FilePath $exe -WorkingDirectory $outDir -PassThru -RedirectStandardError $errFile -RedirectStandardOutput $outFile
+                $p = Start-Process @spArgs
               } catch {
                 Add-Content -Path $log -Value "backend '$backend': launch error: $_"
                 continue
@@ -125,12 +144,85 @@ jobs:
             Remove-Item Env:QSG_RHI_BACKEND -ErrorAction SilentlyContinue
             if (Test-Path $png) {
               $size = (Get-Item $png).Length
-              Add-Content -Path $log -Value "captured $name.png ($size bytes)"
-            } else {
-              Add-Content -Path $log -Value "MISSING $name.png"
-              $failed += $name
+              Add-Content -Path $log -Value "captured $Name.png ($size bytes)"
+              return $true
             }
+            Add-Content -Path $log -Value "MISSING $Name.png"
+            return $false
           }
+
+          $failed = @()
+
+          # Array of pairs (name, QA mode). Do not use a dictionary here: a state
+          # named 'keys' would shadow the dictionary .Keys property.
+          $states = @(
+            @('editing', 'tab:editing'),
+            @('building', 'tab:building'),
+            @('movement', 'tab:movement'),
+            @('utility', 'tab:utility'),
+            @('aim', 'tab:aim'),
+            @('keys', 'tab:keys'),
+            @('overview', 'overview'),
+            @('client', 'client'),
+            @('client-aim', 'client:aim'),
+            @('settings', 'settings'),
+            @('settings-color', 'settings-color'),
+            @('about', 'about'),
+            @('tune', 'tune:editing:dragEdit'),
+            @('search', 'search:reset'),
+            @('running', 'running:editing'),
+            @('wild', 'bgwild'),
+            @('bgfade', 'bgfade'),
+            @('bgplain', 'bgplain'),
+            @('cursor-light', 'light:0.30:0.34:1.0:0.75')
+          )
+          foreach ($s in $states) {
+            if (-not (Invoke-Capture -Name $s[0] -QaMode $s[1])) { $failed += $s[0] }
+          }
+
+          # --- Installer screenshots: the app itself runs in --setup mode on a staged payload ---
+          ./scripts/make-setup.ps1 -BuildDir build -OutDir dist -StageOnly
+          $payloadDir = Join-Path $root 'dist\payload\app'
+          if (-not (Test-Path (Join-Path $payloadDir 'aurora_hub.exe'))) { throw "Staged payload missing: $payloadDir" }
+          $installerStates = @(
+            @('installer-welcome', 'installer'),
+            @('installer-progress', 'installer:progress:0.64'),
+            @('installer-done', 'installer:done')
+          )
+          foreach ($s in $installerStates) {
+            if (-not (Invoke-Capture -Name $s[0] -QaMode $s[1] -AppArgs @('--setup', '--payload', "`"$payloadDir`""))) { $failed += $s[0] }
+          }
+
+          # --- Build the single-file setup exe (stub + payload.zip + 16-byte footer) ---
+          ./scripts/make-setup.ps1 -BuildDir build -StubExe build\aurora_setup_stub.exe -OutDir dist
+          $setupExe = Join-Path $root 'dist\AuroraHub-Setup.exe'
+          if (-not (Test-Path $setupExe)) { throw "Setup exe was not built: $setupExe" }
+          Get-Item $setupExe | Select-Object FullName, Length
+
+          # --- Silent install smoke test through the stub, then launch the installed app ---
+          $installDir = Join-Path $env:RUNNER_TEMP 'AuroraHubTest'
+          if (Test-Path $installDir) { Remove-Item $installDir -Recurse -Force }
+          $inst = Start-Process -FilePath $setupExe -PassThru -ArgumentList @('--silent', '--dir', "`"$installDir`"", '--no-launch', '--no-shortcuts')
+          if (-not $inst.WaitForExit(180000)) { $inst.Kill(); throw 'Silent install timed out' }
+          Add-Content -Path $log -Value "silent install exit code: $($inst.ExitCode)"
+          if ($inst.ExitCode -ne 0) { throw "Silent install failed with exit code $($inst.ExitCode)" }
+          $installedExe = Join-Path $installDir 'aurora_hub.exe'
+          if (-not (Test-Path $installedExe)) { throw "Installed exe missing: $installedExe" }
+          if (-not (Test-Path (Join-Path $installDir 'LICENSES.txt'))) { throw 'Installed LICENSES.txt missing' }
+          $installedPng = Join-Path $root 'shots\installed.png'
+          Remove-Item $installedPng -ErrorAction SilentlyContinue
+          $env:AURORA_QA_MODE = 'tab:aim'
+          $env:AURORA_SHOT = $installedPng
+          $env:AURORA_SHOT_DELAY = '3500'
+          $ip = Start-Process -FilePath $installedExe -WorkingDirectory $installDir -PassThru
+          if (-not $ip.WaitForExit(30000)) { $ip.Kill() }
+          if (Test-Path $installedPng) {
+            Add-Content -Path $log -Value "captured installed.png ($((Get-Item $installedPng).Length) bytes)"
+          } else {
+            Add-Content -Path $log -Value 'MISSING installed.png'
+            $failed += 'installed'
+          }
+
           Get-Content $log
           Remove-Item (Join-Path $root 'shots\*.err.log'), (Join-Path $root 'shots\*.out.log') -ErrorAction SilentlyContinue
           if ($failed.Count -gt 0) {
@@ -154,5 +246,14 @@ jobs:
         with:
           name: aurora-hub-windows-x64
           path: build/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload setup exe
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurora-hub-setup-exe
+          path: dist/AuroraHub-Setup.exe
           if-no-files-found: error
           retention-days: 14
