@@ -15,7 +15,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      # The v2 tree is shipped as a compressed bundle (ci/*.b64) until it replaces the v1 files in main.
+      # The 1.2 tree is shipped as a base bundle (ci/source.part*.b64) plus an overlay (ci/overlay.part*.b64).
       - name: Restore source bundle
         shell: pwsh
         run: |
@@ -34,6 +34,13 @@ jobs:
           tar -xJf source.tar.xz -C .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item source.tar.xz
+          $b64 = ''
+          foreach ($f in Get-ChildItem ci\overlay.part*.b64 | Sort-Object Name) { $b64 += (Get-Content $f.FullName -Raw).Trim() }
+          [IO.File]::WriteAllBytes("$PWD\overlay.tar.xz", [Convert]::FromBase64String($b64))
+          tar -xJf overlay.tar.xz -C .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item overlay.tar.xz
+          Remove-Item qml\ClientMode.qml -ErrorAction SilentlyContinue
 
       - name: Render icon raster and generate sizes
         shell: pwsh
@@ -107,7 +114,7 @@ jobs:
             Remove-Item $png -ErrorAction SilentlyContinue
             $env:AURORA_QA_MODE = $QaMode
             $env:AURORA_SHOT = $png
-            $env:AURORA_SHOT_DELAY = '3500'
+            $env:AURORA_SHOT_DELAY = '4500'
             Add-Content -Path $log -Value "=== $Name ($QaMode) ==="
             foreach ($backend in @('', 'opengl', 'd3d11')) {
               if ($backend -eq '') {
@@ -168,14 +175,18 @@ jobs:
             @('utility', 'tab:utility'),
             @('aim', 'tab:aim'),
             @('keys', 'tab:keys'),
+            @('keyforge', 'keyforge-demo'),
+            @('fortnite', 'fortnite'),
             @('overview', 'overview'),
-            @('client', 'client'),
-            @('client-aim', 'client:aim'),
+            @('update', 'update'),
+            @('frost', 'frost:tab:editing'),
             @('settings', 'settings'),
             @('settings-color', 'settings-color'),
             @('about', 'about'),
             @('tune', 'tune:editing:dragEdit'),
             @('tune-move', 'tune:movement:clickSprint'),
+            @('tune-after', 'tune-after'),
+            @('tune-picker', 'tune-picker'),
             @('search', 'search:reset'),
             @('running', 'running:editing'),
             @('wild', 'bgwild'),
@@ -187,7 +198,7 @@ jobs:
             if (-not (Invoke-Capture -Name $s[0] -QaMode $s[1])) { $failed += $s[0] }
           }
 
-          # ——— Installer screenshots: the app itself runs in --setup mode on a staged payload ———
+          # Installer screenshots: the app itself runs in --setup mode on a staged payload
           ./scripts/make-setup.ps1 -BuildDir build -OutDir dist -StageOnly
           $payloadDir = Join-Path $root 'dist\payload\app'
           if (-not (Test-Path (Join-Path $payloadDir 'aurora_hub.exe'))) { throw "Staged payload missing: $payloadDir" }
@@ -200,13 +211,13 @@ jobs:
             if (-not (Invoke-Capture -Name $s[0] -QaMode $s[1] -AppArgs @('--setup', '--payload', "`"$payloadDir`""))) { $failed += $s[0] }
           }
 
-          # ——— Build the single-file setup exe (stub + payload.zip + 16-byte footer) ———
+          # Build the single-file setup exe (stub + payload.zip + 16-byte footer)
           ./scripts/make-setup.ps1 -BuildDir build -StubExe build\aurora_setup_stub.exe -OutDir dist
           $setupExe = Join-Path $root 'dist\AuroraHub-Setup.exe'
           if (-not (Test-Path $setupExe)) { throw "Setup exe was not built: $setupExe" }
           Get-Item $setupExe | Select-Object FullName, Length
 
-          # ——— Silent install smoke test through the stub, then launch the installed app ———
+          # Silent install smoke test through the stub, then launch the installed app
           $installDir = Join-Path $env:RUNNER_TEMP 'AuroraHubTest'
           if (Test-Path $installDir) { Remove-Item $installDir -Recurse -Force }
           $inst = Start-Process -FilePath $setupExe -PassThru -ArgumentList @('--silent', '--dir', "`"$installDir`"", '--no-launch', '--no-shortcuts')
