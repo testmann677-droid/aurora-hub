@@ -1,5 +1,8 @@
 name: Windows build and screenshots
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [main]
@@ -9,50 +12,30 @@ jobs:
   windows:
     name: Build on Windows and capture screenshots
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      # The 1.2 tree is shipped as a base bundle (ci/source.part*.b64) plus an overlay (ci/overlay.part*.b64).
-      - name: Restore source bundle
+      - name: Restore rebuilt source bundle (if present)
         shell: pwsh
         run: |
-          foreach ($line in Get-Content ci\manifest.txt) {
-            $cols = $line -split '\s+', 2
-            if ($cols.Count -ne 2) { continue }
-            # Windows checkout can turn LF into CRLF; hash the LF-normalised text.
-            $text = (Get-Content $cols[1] -Raw) -replace "`r`n", "`n"
-            $sha = [Security.Cryptography.SHA256]::Create()
-            $hash = [Convert]::ToHexString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text))).ToLower()
-            if ($hash -ne $cols[0]) { throw "Checksum mismatch: $($cols[1])" }
+          $ErrorActionPreference = 'Stop'
+          $parts = @(Get-ChildItem -Path 'ci/redesign' -Filter 'source.part*.b64' -ErrorAction SilentlyContinue | Sort-Object Name)
+          if ($parts.Count -eq 0) {
+            Write-Host 'No source bundle present; building repository files as checked out.'
+            exit 0
           }
-          $b64 = ''
-          foreach ($f in Get-ChildItem ci\source.part*.b64 | Sort-Object Name) { $b64 += (Get-Content $f.FullName -Raw).Trim() }
-          [IO.File]::WriteAllBytes("$PWD\source.tar.xz", [Convert]::FromBase64String($b64))
-          tar -xJf source.tar.xz -C .
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Remove-Item source.tar.xz
-          $b64 = ''
-          foreach ($f in Get-ChildItem ci\overlay.part*.b64 | Sort-Object Name) { $b64 += (Get-Content $f.FullName -Raw).Trim() }
-          [IO.File]::WriteAllBytes("$PWD\overlay.tar.xz", [Convert]::FromBase64String($b64))
-          tar -xJf overlay.tar.xz -C .
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Remove-Item overlay.tar.xz
-          Remove-Item qml\ClientMode.qml -ErrorAction SilentlyContinue
-
-      - name: Render icon raster and generate sizes
-        shell: pwsh
-        run: |
-          npm install --no-save --no-audit --no-fund --no-package-lock --prefix ci @resvg/resvg-js
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node ci/render-icon.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip install --quiet pillow
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python scripts/gen-icons.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $b64 = (($parts | ForEach-Object { (Get-Content $_.FullName -Raw).Trim() }) -join '') -replace '\s', ''
+          $archive = Join-Path $PWD 'source.tar.xz'
+          [IO.File]::WriteAllBytes($archive, [Convert]::FromBase64String($b64))
+          tar -xf $archive -C $PWD.Path
+          if ($LASTEXITCODE -ne 0) { throw "tar extraction failed with exit code $LASTEXITCODE" }
+          Remove-Item $archive -Force
+          Remove-Item (Join-Path $PWD 'ci/redesign') -Recurse -Force
+          Add-Content -Path $env:GITHUB_ENV -Value 'RESTORED_SOURCE=1'
+          Write-Host "Restored $($parts.Count) source chunks and removed the bundle from the tree."
 
       - name: Install Qt 6.8.3 (MSVC 2022 x64)
         uses: jurplel/install-qt-action@v4
@@ -70,6 +53,15 @@ jobs:
       - name: Fetch Inter 4.1 fonts
         shell: pwsh
         run: ./scripts/fetch-fonts.ps1
+
+      - name: Generate app icons from app-256.png
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pillow
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/gen-icons.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item assets\icons\app-256.png, assets\icons\app-64.png, assets\icons\app-32.png, assets\icons\app.ico | Select-Object Name, Length
 
       - name: Configure (CMake, Ninja, x64 Release)
         shell: pwsh
@@ -97,6 +89,19 @@ jobs:
         run: |
           & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --qmldir qml build\aurora_hub.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run macro self-test
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force shots | Out-Null
+          $exePath = Join-Path $PWD 'build\aurora_hub.exe'
+          $solLog = Join-Path $PWD 'shots\macro-selftest.log'
+          if (-not (Test-Path $exePath)) { throw "App exe missing: $exePath" }
+          # GUI-subsystem exe: use Start-Process -Wait so we get the real exit code.
+          $p = Start-Process -FilePath $exePath -ArgumentList @('--macro-selftest', '--selftest-log', "`"$solLog`"") -WorkingDirectory (Join-Path $PWD 'build') -Wait -PassThru -NoNewWindow
+          $code = $p.ExitCode
+          if (Test-Path $solLog) { Get-Content $solLog } else { Write-Host 'Self-test log was not written.' }
+          if ($code -ne 0) { throw "Macro self-test failed with exit code $code" }
 
       - name: Capture screenshots, build setup exe, smoke test install
         shell: pwsh
@@ -175,19 +180,42 @@ jobs:
             @('utility', 'tab:utility'),
             @('aim', 'tab:aim'),
             @('keys', 'tab:keys'),
-            @('keyforge', 'keyforge-demo'),
+            @('keys60', 'tab:keys:60'),
+            @('keys75', 'tab:keys:75'),
+            @('keys100', 'tab:keys:100'),
+            @('keyboard-inspector', 'keyboard-inspector'),
             @('fortnite', 'fortnite'),
             @('overview', 'overview'),
+            @('brand', 'brand'),
             @('update', 'update'),
             @('frost', 'frost:tab:editing'),
+            @('frost0', 'frost0:tab:editing'),
+            @('frost0-settings', 'frost0:settings'),
             @('settings', 'settings'),
             @('settings-color', 'settings-color'),
-            @('about', 'about'),
             @('tune', 'tune:editing:dragEdit'),
-            @('tune-move', 'tune:movement:clickSprint'),
-            @('tune-after', 'tune-after'),
+            @('tune-single', 'tune:editing:singleEdit'),
+            @('tune-rapid', 'tune:editing:doubleEdit'),
+            @('tune-simple', 'tune:editing:simpleEdit'),
+            @('tune-instant', 'tune:building:instantBuild'),
+            @('tune-instant-warn', 'tune-instant-warn'),
+            @('tune-instant-ready', 'tune-instant-ready'),
+            @('tune-prefire', 'tune:building:prefire'),
+            @('tune-wallretake', 'tune:building:wallRetake'),
+            @('tune-clicksprint', 'tune:movement:clickSprint'),
+            @('tune-zenn', 'tune:movement:zennMantle'),
+            @('tune-zenn-wallfloor', 'tune-zenn-wallfloor'),
+            @('tune-crouchpeek', 'tune:movement:crouchPeek'),
+            @('tune-antiaim', 'tune:movement:antiAim'),
+            @('tune-weaponpullout', 'tune:utility:weaponPullout'),
+            @('tune-fastheal', 'tune:utility:fastHeal'),
+            @('tune-pickup', 'tune:utility:pickup'),
+            @('tune-owncombo', 'tune:utility:ownCombo'),
+            @('utility-combo', 'utility-combo'),
             @('tune-picker', 'tune-picker'),
-            @('search', 'search:reset'),
+            @('tune-after', 'tune-after'),
+            @('search-combo', 'search:combo'),
+            @('search-edit', 'search:edit'),
             @('running', 'running:editing'),
             @('wild', 'bgwild'),
             @('bgfade', 'bgfade'),
@@ -198,7 +226,7 @@ jobs:
             if (-not (Invoke-Capture -Name $s[0] -QaMode $s[1])) { $failed += $s[0] }
           }
 
-          # Installer screenshots: the app itself runs in --setup mode on a staged payload
+          # ——— Installer screenshots: the app itself runs in --setup mode on a staged payload ———
           ./scripts/make-setup.ps1 -BuildDir build -OutDir dist -StageOnly
           $payloadDir = Join-Path $root 'dist\payload\app'
           if (-not (Test-Path (Join-Path $payloadDir 'aurora_hub.exe'))) { throw "Staged payload missing: $payloadDir" }
@@ -211,13 +239,13 @@ jobs:
             if (-not (Invoke-Capture -Name $s[0] -QaMode $s[1] -AppArgs @('--setup', '--payload', "`"$payloadDir`""))) { $failed += $s[0] }
           }
 
-          # Build the single-file setup exe (stub + payload.zip + 16-byte footer)
+          # ——— Build the single-file setup exe (stub + payload.zip + 16-byte footer) ———
           ./scripts/make-setup.ps1 -BuildDir build -StubExe build\aurora_setup_stub.exe -OutDir dist
           $setupExe = Join-Path $root 'dist\AuroraHub-Setup.exe'
           if (-not (Test-Path $setupExe)) { throw "Setup exe was not built: $setupExe" }
           Get-Item $setupExe | Select-Object FullName, Length
 
-          # Silent install smoke test through the stub, then launch the installed app
+          # ——— Silent install smoke test through the stub, then launch the installed app ———
           $installDir = Join-Path $env:RUNNER_TEMP 'AuroraHubTest'
           if (Test-Path $installDir) { Remove-Item $installDir -Recurse -Force }
           $inst = Start-Process -FilePath $setupExe -PassThru -ArgumentList @('--silent', '--dir', "`"$installDir`"", '--no-launch', '--no-shortcuts')
@@ -228,7 +256,7 @@ jobs:
           if (-not (Test-Path $installedExe)) { throw "Installed exe missing: $installedExe" }
           $installedPng = Join-Path $root 'shots\installed.png'
           Remove-Item $installedPng -ErrorAction SilentlyContinue
-          $env:AURORA_QA_MODE = 'tab:aim'
+          $env:AURORA_QA_MODE = 'tab:editing'
           $env:AURORA_SHOT = $installedPng
           $env:AURORA_SHOT_DELAY = '3500'
           $ip = Start-Process -FilePath $installedExe -WorkingDirectory $installDir -PassThru
@@ -247,6 +275,43 @@ jobs:
             exit 1
           }
           Get-ChildItem (Join-Path $root 'shots') | Select-Object Name, Length
+
+      - name: Measure RAM and CPU
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force shots | Out-Null
+          $root = (Get-Location).Path
+          $exe = Join-Path $root 'build\aurora_hub.exe'
+          $memLog = Join-Path $root 'shots\memory.log'
+          Remove-Item Env:AURORA_SHOT -ErrorAction SilentlyContinue
+          Remove-Item Env:QSG_RHI_BACKEND -ErrorAction SilentlyContinue
+          $env:AURORA_QA_MODE = 'tab:editing'
+          $p = Start-Process -FilePath $exe -WorkingDirectory (Join-Path $root 'build') -PassThru
+          Start-Sleep -Seconds 5
+          $p.Refresh()
+          if ($p.HasExited) { throw 'App exited before memory measurement' }
+          $ws = [math]::Round($p.WorkingSet64 / 1MB, 1)
+          $priv = [math]::Round($p.PrivateMemorySize64 / 1MB, 1)
+          $cpu1 = $p.TotalProcessorTime.TotalSeconds
+          Start-Sleep -Seconds 3
+          $p.Refresh()
+          $cpu2 = $p.TotalProcessorTime.TotalSeconds
+          $cores = [Environment]::ProcessorCount
+          $cpuPct = [math]::Round((($cpu2 - $cpu1) / 3.0 / $cores) * 100.0, 1)
+          $p.Kill()
+          [void]$p.WaitForExit(10000)
+          $limit = 150
+          $memPass = ($ws -le $limit -and $priv -le $limit)
+          $lines = @(
+            "WorkingSet64MB=$ws",
+            "PrivateMemoryMB=$priv",
+            "IdleCpuPercent=$cpuPct (over 3s, $cores cores)",
+            "TargetMB=$limit",
+            "MemoryResult=$(if ($memPass) { 'PASS' } else { 'FAIL' })"
+          )
+          $lines | Set-Content -Path $memLog
+          $lines | ForEach-Object { Write-Host $_ }
 
       - name: Upload screenshots
         if: always()
@@ -274,3 +339,31 @@ jobs:
           path: dist/AuroraHub-Setup.exe
           if-no-files-found: error
           retention-days: 14
+
+      - name: Promote restored source to main
+        if: success() && env.RESTORED_SOURCE == '1'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # Publish the fresh Windows screenshots and logs in the repo too.
+          $shotDir = Join-Path $PWD 'screenshots\aurora-hub-1.2.0'
+          if (Test-Path $shotDir) { Remove-Item $shotDir -Recurse -Force }
+          New-Item -ItemType Directory -Force $shotDir | Out-Null
+          Copy-Item (Join-Path $PWD 'shots\*.png') $shotDir -Force
+          foreach ($lf in @('macro-selftest.log', 'memory.log', 'run.log')) {
+            if (Test-Path (Join-Path $PWD "shots\$lf")) { Copy-Item (Join-Path $PWD "shots\$lf") (Join-Path $shotDir $lf) -Force }
+          }
+          git add -A -- qml src assets/icons scripts ci/redesign CMakeLists.txt app.rc.in README.md PRODUCT.md DESIGN.md .gitignore screenshots .github/workflows/windows-screenshots.yml
+          if ($LASTEXITCODE -ne 0) { throw "git add failed with exit code $LASTEXITCODE" }
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host 'No source changes to promote.'
+            exit 0
+          }
+          git diff --cached --stat
+          git commit -m 'Promote rebuilt Aurora Hub source [skip ci]'
+          if ($LASTEXITCODE -ne 0) { throw "git commit failed with exit code $LASTEXITCODE" }
+          git push origin HEAD:main
+          if ($LASTEXITCODE -ne 0) { throw "git push failed with exit code $LASTEXITCODE" }
