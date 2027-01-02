@@ -309,6 +309,13 @@ jobs:
           $memLog = Join-Path $root 'shots\memory.log'
           Remove-Item Env:AURORA_SHOT -ErrorAction SilentlyContinue
           Remove-Item Env:QSG_RHI_BACKEND -ErrorAction SilentlyContinue
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class AuroraWin {
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+          }
+          "@
           $env:AURORA_QA_MODE = 'tab:editing'
           $p = Start-Process -FilePath $exe -WorkingDirectory (Join-Path $root 'build') -PassThru
           Start-Sleep -Seconds 5
@@ -316,6 +323,12 @@ jobs:
           if ($p.HasExited) { throw 'App exited before memory measurement' }
           $ws = [math]::Round($p.WorkingSet64 / 1MB, 1)
           $priv = [math]::Round($p.PrivateMemorySize64 / 1MB, 1)
+          # Idle means the hub is in the background (as it is while a game has
+          # focus): minimize it so the glass animation clock stops, then sample.
+          $hwnd = $p.MainWindowHandle
+          if ($hwnd -ne [IntPtr]::Zero) { [void][AuroraWin]::ShowWindow($hwnd, 6) }
+          Start-Sleep -Milliseconds 1500
+          $p.Refresh()
           $cpu1 = $p.TotalProcessorTime.TotalSeconds
           Start-Sleep -Seconds 3
           $p.Refresh()
@@ -329,7 +342,7 @@ jobs:
           $lines = @(
             "WorkingSet64MB=$ws",
             "PrivateMemoryMB=$priv",
-            "IdleCpuPercent=$cpuPct (over 3s, $cores cores)",
+            "IdleCpuPercent=$cpuPct (over 3s, $cores cores, window minimized)",
             "TargetMB=$limit",
             "MemoryResult=$(if ($memPass) { 'PASS' } else { 'FAIL' })"
           )
