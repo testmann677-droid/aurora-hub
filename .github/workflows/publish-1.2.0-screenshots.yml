@@ -51,14 +51,32 @@ jobs:
         run: |
           set -euo pipefail
           REPO="testmann677-droid/aurora-hub"
-          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+          if curl -fsS "https://api.github.com/repos/$REPO/releases/tags/$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists"
             exit 0
           fi
-          gh release create "$TAG" aurora-hub-screenshots-windows.zip \
-            --repo "$REPO" \
-            --target main \
-            --title "Aurora Hub 1.2.0 screenshots (2027-01-02 00:22 UTC)" \
-            --notes "Aurora Hub 1.2.0 screenshots from the Windows CI run 53213267654. 28 PNG screenshots and run.log are in screenshots/aurora-hub-1.2.0/ on main. aurora-hub-screenshots-windows.zip is the original CI screenshots asset from the v1.2.0 release. App and setup assets stay on the v1.2.0 release." \
-            --latest=false \
-            --label "Windows CI screenshots (Aurora Hub 1.2.0)"
+          python3 - >/tmp/release.json <<'PY'
+          import json, os
+          print(json.dumps({
+              "tag_name": os.environ["TAG"],
+              "target_commitish": "main",
+              "name": "Aurora Hub 1.2.0 screenshots (2027-01-02 00:22 UTC)",
+              "body": "Aurora Hub 1.2.0 screenshots from the Windows CI run 53213267654. 28 PNG screenshots and run.log are in screenshots/aurora-hub-1.2.0/ on main. aurora-hub-screenshots-windows.zip is the original CI screenshots asset from the v1.2.0 release. App and setup assets stay on the v1.2.0 release.",
+              "draft": False,
+              "prerelease": False,
+              "make_latest": "false"
+          }))
+          PY
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/releases" \
+            -d @/tmp/release.json -o /tmp/release-out.json
+          RELEASE_ID=$(python3 -c 'import json; print(json.load(open("/tmp/release-out.json"))["id"])')
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Content-Type: application/zip" \
+            --data-binary @aurora-hub-screenshots-windows.zip \
+            "https://uploads.github.com/repos/$REPO/releases/$RELEASE_ID/assets?name=aurora-hub-screenshots-windows.zip&label=Windows%20CI%20screenshots%20(Aurora%20Hub%201.2.0)" \
+            -o /tmp/upload-out.json
+          python3 -c 'import json; d=json.load(open("/tmp/upload-out.json")); print("uploaded", d.get("name"), d.get("size"), d.get("browser_download_url"))'
