@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(AuroraHub VERSION 1.0.0 LANGUAGES CXX)
+project(AuroraHub VERSION 1.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,6 +16,7 @@ set(CMAKE_AUTOMOC ON)
 find_package(Qt6 6.7 REQUIRED COMPONENTS
     Core
     Gui
+    Network
     Qml
     Quick
     QuickControls2
@@ -26,9 +27,13 @@ qt_standard_project_setup(REQUIRES 6.7)
 
 set(AURORA_QML_FILES
     qml/Main.qml
+    qml/Installer.qml
     qml/Theme.qml
     qml/IconData.js
     qml/MacroData.js
+    qml/KeybindsData.js
+    qml/KeyLayout.js
+    qml/CaptureOverlay.qml
     qml/Glyph.qml
     qml/Backdrop.qml
     qml/GlassPanel.qml
@@ -43,10 +48,13 @@ set(AURORA_QML_FILES
     qml/KeysPage.qml
     qml/OverviewBoard.qml
     qml/BackgroundPreview.qml
+    qml/ColorPicker.qml
     qml/TuneSlider.qml
+    qml/MiniSlider.qml
     qml/TuneSheet.qml
     qml/SettingsSheet.qml
     qml/Toast.qml
+    qml/UpdateBanner.qml
 )
 
 # Theme is a QML singleton (pragma Singleton).
@@ -58,16 +66,26 @@ qt_add_executable(aurora_hub
     src/main.cpp
     src/appcontroller.h
     src/appcontroller.cpp
+    src/installercontroller.h
+    src/installercontroller.cpp
+    src/macroengine.h
+    src/macroengine.cpp
+    src/macros_selftest.h
+    src/macros_selftest.cpp
+    src/updater.h
+    src/updater.cpp
     src/win32window.h
     src/win32window.cpp
 )
 
-# Compile the background shader into a runtime .qsb resource: qrc:/shaders/aurora.frag.qsb
+# Compile the background and glass shaders into runtime .qsb resources:
+# qrc:/shaders/aurora.frag.qsb and qrc:/shaders/glass.frag.qsb
 qt_add_shaders(aurora_hub "aurora_shaders"
     PREFIX "/shaders"
     BASE "qml/shaders"
     FILES
         qml/shaders/aurora.frag
+        qml/shaders/glass.frag
 )
 
 qt_add_qml_module(aurora_hub
@@ -76,7 +94,7 @@ qt_add_qml_module(aurora_hub
     QML_FILES ${AURORA_QML_FILES}
 )
 
-# Bundled fonts: qrc:/assets/fonts/Inter-*.ttf
+# Bundled fonts and app icon: qrc:/assets/...
 qt_add_resources(aurora_hub "aurora_assets"
     PREFIX "/"
     BASE "."
@@ -85,8 +103,10 @@ qt_add_resources(aurora_hub "aurora_assets"
         assets/fonts/Inter-Medium.ttf
         assets/fonts/Inter-SemiBold.ttf
         assets/fonts/Inter-Bold.ttf
-        assets/fonts/Inter-LICENSE.txt
-        assets/icons/Lucide-LICENSE.txt
+        assets/icons/app-256.png
+        assets/icons/app-64.png
+        assets/icons/app-32.png
+        assets/icons/app.ico
 )
 
 target_compile_definitions(aurora_hub PRIVATE
@@ -103,22 +123,31 @@ target_compile_options(aurora_hub PRIVATE
 target_link_libraries(aurora_hub PRIVATE
     Qt6::Core
     Qt6::Gui
+    Qt6::Network
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2
 )
 
 if(WIN32)
-    # Raw Win32 interop: window chrome, DWM backdrop, GDI helpers.
-    target_link_libraries(aurora_hub PRIVATE user32 gdi32 dwmapi)
-endif()
+    # Raw Win32 interop: window chrome, rounded region, DWM attributes, shortcuts.
+    target_link_libraries(aurora_hub PRIVATE user32 gdi32 dwmapi ole32 shell32 advapi32)
 
-# Keep the license bundle beside the executable.
-add_custom_command(TARGET aurora_hub POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES.txt"
-        "$<TARGET_FILE_DIR:aurora_hub>/LICENSES.txt"
-    COMMENT "Copying LICENSES.txt next to Aurora Hub"
-)
+    # Executable icon (Explorer, taskbar, Alt+Tab) from assets/icons/app.ico.
+    file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/app.ico" AURORA_ICON_NATIVE)
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/app.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/app.rc" @ONLY)
+    target_sources(aurora_hub PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/app.rc")
+
+    # Tiny self-extracting setup stub (no Qt). scripts/make-setup.ps1 appends the
+    # payload zip + footer to it to produce dist/AuroraHub-Setup.exe.
+    add_executable(aurora_setup_stub WIN32
+        src/setup/stub.cpp
+        "${CMAKE_CURRENT_BINARY_DIR}/app.rc"
+    )
+    target_compile_options(aurora_setup_stub PRIVATE
+        $<$<CXX_COMPILER_ID:MSVC>:/utf-8 /permissive- /W3>
+    )
+    target_compile_definitions(aurora_setup_stub PRIVATE UNICODE _UNICODE)
+endif()
 
 qt_finalize_executable(aurora_hub)

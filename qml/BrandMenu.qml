@@ -1,9 +1,8 @@
 import QtQuick
 import AuroraHub
 import QtQuick.Controls
-import QtQuick.Effects
 
-// Small glass menu below the brand chip.
+// Dark neutral glass menu below the brand chip. Popup API kept: openFor(anchor), actionRequested(action).
 Popup {
     id: menu
 
@@ -11,16 +10,18 @@ Popup {
     focus: true
     dim: false
     padding: 0
+    background: null
+    width: 236
+    implicitHeight: contentRoot.implicitHeight
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    width: 224
-    implicitHeight: menuCol.implicitHeight + 16
 
     signal actionRequested(string action)
+    property Item backdrop: null
 
     property var entries: [
         { action: "overview", label: "Overview", icon: "layout-dashboard" },
         { action: "settings", label: "Settings", icon: "sliders-horizontal" },
-        { action: "about", label: "About & credits", icon: "info" },
+        { action: "checkUpdates", label: "Check for updates", icon: "refresh-cw" },
         { separator: true },
         { action: "quit", label: "Quit Aurora Hub", icon: "log-out" }
     ]
@@ -35,102 +36,90 @@ Popup {
         menu.open()
     }
 
-    background: Item {
-        Rectangle {
-            id: shadowSrc
-            anchors.fill: parent
-            anchors.topMargin: 5
-            radius: 16
-            color: "#000000"
-            opacity: 0.58
-            visible: false
-            layer.enabled: true
-        }
-        MultiEffect {
-            source: shadowSrc
-            anchors.fill: shadowSrc
-            blurEnabled: true
-            blur: 1.0
-            blurMax: 30
-            autoPaddingEnabled: true
-        }
-        Rectangle {
-            anchors.fill: parent
-            radius: 16
-            antialiasing: true
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: "#F417171E" }
-                GradientStop { position: 1.0; color: "#F40F0F14" }
-            }
-            border.width: 1
-            border.color: "#2BFFFFFF"
-        }
-        Rectangle {
-            x: 18
-            y: 1
-            width: parent.width - 36
-            height: 1
-            radius: 0.5
-            color: "#4DFFFFFF"
-        }
+    enter: Transition {
+        NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 130; easing.type: Easing.OutCubic }
+    }
+    exit: Transition {
+        NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 90; easing.type: Easing.InQuad }
     }
 
-    contentItem: Column {
-        id: menuCol
-        width: menu.width
-        topPadding: 8
-        bottomPadding: 8
+    contentItem: Item {
+        id: contentRoot
+        implicitWidth: menu.width
+        implicitHeight: menuCol.implicitHeight + 16
 
-        Repeater {
-            model: menu.entries
-            delegate: Item {
-                width: menuCol.width
-                height: modelData.separator === true ? 13 : 40
+        GlassPanel {
+            anchors.fill: parent
+            radius: 16
+            blur: Theme.frost
+            backdrop: menu.backdrop
+            liquid: true
+            sweep: false
+            hoverSweep: false
+            shadow: true
+            fillTop: "#B3171717"
+            fillBottom: "#B30E0E0E"
+            borderColor: "#36FFFFFF"
+        }
 
-                // Separator.
-                Rectangle {
-                    visible: modelData.separator === true
-                    anchors.centerIn: parent
-                    width: parent.width - 28
-                    height: 1
-                    color: "#17FFFFFF"
-                }
+        Column {
+            id: menuCol
+            x: 6
+            y: 8
+            width: parent.width - 12
+            spacing: 0
 
-                // Entry.
-                Rectangle {
-                    visible: modelData.separator !== true
-                    x: 8
-                    y: 2
-                    width: parent.width - 16
-                    height: 36
-                    radius: 10
-                    color: entryHover.hovered ? "#14FFFFFF" : "transparent"
-                    Behavior on color { ColorAnimation { duration: 110 } }
+            Repeater {
+                model: menu.entries
+                delegate: Item {
+                    id: entry
+                    readonly property bool isSep: modelData.separator === true
+                    width: menuCol.width
+                    height: entry.isSep ? 9 : 38
 
-                    HoverHandler { id: entryHover; cursorShape: Qt.PointingHandCursor }
-                    Glyph {
-                        x: 10
-                        anchors.verticalCenter: parent.verticalCenter
-                        name: modelData.icon || "circle"
-                        size: 17
-                        stroke: 1.7
-                        color: entryHover.hovered ? "#FFFFFF" : Theme.inkSoft
-                    }
-                    Text {
-                        x: 38
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: modelData.label || ""
-                        color: entryHover.hovered ? "#FFFFFF" : Theme.inkSoft
-                        font.family: Theme.font
-                        font.pixelSize: 13
-                        font.weight: Theme.wMedium
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            menu.close()
-                            menu.actionRequested(modelData.action)
+                    Rectangle {
+                        id: rowBg
+                        visible: !entry.isSep
+                        x: 0
+                        y: 1
+                        width: parent.width
+                        height: 36
+                        radius: 10
+                        antialiasing: true
+                        color: rowHover.hovered ? "#1AFFFFFF" : "transparent"
+                        border.width: 1
+                        border.color: rowHover.hovered ? "#1FFFFFFF" : "#00000000"
+                        Behavior on color { ColorAnimation { duration: 110 } }
+                        Behavior on border.color { ColorAnimation { duration: 110 } }
+
+                        HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
+
+                        Glyph {
+                            x: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: modelData.icon || "circle"
+                            size: 16
+                            stroke: 1.7
+                            color: rowHover.hovered ? "#FFFFFF" : Theme.inkSoft
+                            Behavior on color { ColorAnimation { duration: 110 } }
+                        }
+                        Text {
+                            x: 38
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: modelData.label || ""
+                            color: rowHover.hovered ? "#FFFFFF" : Theme.inkSoft
+                            font.family: Theme.font
+                            font.pixelSize: 13
+                            font.weight: Theme.wMedium
+                            Behavior on color { ColorAnimation { duration: 110 } }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                menu.close()
+                                menu.actionRequested(modelData.action)
+                            }
                         }
                     }
                 }

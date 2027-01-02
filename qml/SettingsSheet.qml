@@ -1,80 +1,159 @@
 import QtQuick
 import AuroraHub
 
-// Centered glass sheet with Appearance and About & credits pages.
+// Centered liquid-glass settings sheet: background, topography colour, glass,
+// cursor light, motion speed and glass frost. Controlled by Main.qml.
 Item {
     id: root
 
     property bool open: false
     property Item backdrop: null
-    property string page: "appearance"
-    property string backgroundMode: "topography"
+    property string backgroundMode: "tame"
+    property color topoColor: "#E4E4E4"
+    property bool glassSheen: true
     property bool cursorLight: true
-    property string configPath: ""
+    property real cursorStrength: 1.0
+    property real motionSpeed: 1.0
+    property real tabFrost: 0.35
+    property bool colorPickerOpen: false
 
     signal closeRequested()
     signal backgroundChosen(string mode)
+    signal topoColorChosen(color value)
+    signal glassSheenToggled(bool value)
     signal cursorLightToggled(bool value)
-    signal pageRequested(string page)
+    signal cursorStrengthChosen(real value)
+    signal motionSpeedChosen(real value)
+    signal tabFrostChosen(real value)
 
     readonly property var bgOptions: [
-        { mode: "topography", name: "Topography" },
+        { mode: "tame", name: "Tame" },
+        { mode: "vivid", name: "Wild" },
         { mode: "fade", name: "Fade" },
+        { mode: "waves", name: "Waves" },
         { mode: "plain", name: "Plain" }
     ]
 
-    function backgroundDescription(mode) {
-        if (mode === "fade")
-            return "Drifting pools of dark grey gradient that slowly move and fade."
-        if (mode === "plain")
-            return "A quiet, near-black ground with a soft falloff."
-        return "Dim contour lines that drift slowly and light up under your pointer."
+    readonly property var colorPresets: [
+        { name: "Silver", hex: "#E4E4E4" },
+        { name: "White", hex: "#F4F4F4" },
+        { name: "Ash", hex: "#C9C9C9" },
+        { name: "Slate", hex: "#A8A8A8" },
+        { name: "Graphite", hex: "#8C8C8C" },
+        { name: "Charcoal", hex: "#6E6E6E" }
+    ]
+
+    function canonicalMode(m) {
+        if (m === "topography")
+            return "tame"
+        if (m === "wild")
+            return "vivid"
+        return m
     }
 
-    // Scrim.
-    Rectangle {
-        anchors.fill: parent
-        color: "#050507"
-        opacity: root.open ? 0.6 : 0.0
-        visible: opacity > 0.001
-        Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-        MouseArea {
-            anchors.fill: parent
-            enabled: root.open
-            onClicked: root.closeRequested()
+    function backgroundDescription(mode) {
+        var m = canonicalMode(mode)
+        if (m === "vivid")
+            return "Dense contour lines with finer detail, like the first build."
+        if (m === "fade")
+            return "Black, dark grey and grey patches that slowly drift and blend."
+        if (m === "waves")
+            return "Bold flowing ridges from black to silver that slowly move."
+        if (m === "plain")
+            return "A quiet, near-black ground with a soft falloff."
+        return "Soft contour lines that stay visible and lift under your pointer."
+    }
+
+    function colorNear(a, b) {
+        return Math.abs(a.r - b.r) < 0.02 && Math.abs(a.g - b.g) < 0.02 && Math.abs(a.b - b.b) < 0.02
+    }
+
+    function isPresetActive(hex) {
+        return colorNear(root.topoColor, Qt.color(hex))
+    }
+
+    function neutralColor(c) {
+        var v = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+        return Qt.rgba(v, v, v, 1.0)
+    }
+
+    onOpenChanged: {
+        if (!root.open) {
+            root.colorPickerOpen = false
+        } else {
+            // Keep older saved tints neutral (monochrome UI only).
+            var g = neutralColor(root.topoColor)
+            if (!colorNear(root.topoColor, g))
+                root.topoColorChosen(g)
         }
     }
 
+    // ————————————————————————— Scrim —————————————————————————
+    Rectangle {
+        anchors.fill: parent
+        color: "#050505"
+        opacity: root.open && Theme.frost > 0.001 ? 0.6 : 0.0
+        visible: opacity > 0.001
+        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+    }
+    // Click-outside catcher stays active even when the scrim is fully transparent.
+    MouseArea {
+        anchors.fill: parent
+        enabled: root.open
+        onClicked: (mouse) => {
+            var px = mouse.x
+            var py = mouse.y
+            if (px < sheet.x || px > sheet.x + sheet.width || py < sheet.y || py > sheet.y + sheet.height)
+                root.closeRequested()
+        }
+    }
+
+    // ————————————————————————— Sheet —————————————————————————
     GlassPanel {
         id: sheet
-        width: Math.min(764, root.width - 48)
-        height: Math.min(584, root.height - 36)
-        anchors.centerIn: parent
+
+        width: Math.min(880, root.width - 48)
+        height: Math.min(624, root.height - 32)
+        x: (root.width - width) / 2
+        y: (root.height - height) / 2 + (root.open ? 0 : 14)
         radius: 24
-        blur: 0.6
+        blur: Theme.frost
         backdrop: root.backdrop
-        shadow: true
-        fillTop: "#F21B1B22"
-        fillBottom: "#F2111116"
-        borderColor: "#2BFFFFFF"
+        shadow: Theme.frost > 0.001
+        fillTop: "#8C1A1A1A"
+        fillBottom: "#800F0F0F"
+        borderColor: "#38FFFFFF"
+        liquid: true
+        sweep: true
+        hoverSweep: false
+
         opacity: root.open ? 1.0 : 0.0
-        scale: root.open ? 1.0 : 0.96
         visible: opacity > 0.001
         enabled: root.open
-        Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+        // Blank areas of the sheet must not let clicks reach the scrim behind it.
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            hoverEnabled: true
+            preventStealing: true
+            onPressed: (mouse) => { mouse.accepted = true }
+            onWheel: (wheel) => { wheel.accepted = true }
+        }
 
         Item {
-            x: 28
+            id: inner
+            x: 30
             y: 24
-            width: sheet.width - 56
+            width: sheet.width - 60
             height: sheet.height - 48
 
             // ——— Header ———
             Text {
                 id: heading
                 x: 0
-                y: 2
+                y: 0
                 text: "Settings"
                 color: Theme.ink
                 font.family: Theme.font
@@ -82,6 +161,7 @@ Item {
                 font.weight: Theme.wSemiBold
                 font.letterSpacing: -0.2
             }
+
             Item {
                 id: closeBtn
                 anchors.right: parent.right
@@ -92,17 +172,19 @@ Item {
                 Rectangle {
                     anchors.fill: parent
                     radius: 17
+                    antialiasing: true
                     color: closeHover.hovered ? "#1CFFFFFF" : "#0EFFFFFF"
                     border.width: 1
-                    border.color: "#1EFFFFFF"
-                    Behavior on color { ColorAnimation { duration: 120 } }
+                    border.color: closeHover.hovered ? "#36FFFFFF" : "#20FFFFFF"
+                    Behavior on color { ColorAnimation { duration: 130 } }
+                    Behavior on border.color { ColorAnimation { duration: 130 } }
                 }
                 Glyph {
                     anchors.centerIn: parent
                     name: "x"
-                    size: 17
+                    size: 16
                     stroke: 1.8
-                    color: Theme.inkSoft
+                    color: closeHover.hovered ? Theme.ink : Theme.inkSoft
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -111,425 +193,746 @@ Item {
                 }
             }
 
-            // ——— Segmented page switch ———
-            Rectangle {
-                id: seg
+            // ——— Content area ———
+            Item {
+                id: content
                 x: 0
                 y: 56
-                width: 292
-                height: 40
-                radius: 20
-                color: "#29000000"
-                border.width: 1
-                border.color: "#15FFFFFF"
-
-                Rectangle {
-                    id: segPill
-                    y: 4
-                    height: 32
-                    radius: 16
-                    width: root.page === "appearance" ? 128 : 152
-                    x: root.page === "appearance" ? 4 : 4 + 128
-                    antialiasing: true
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: "#38FFFFFF" }
-                        GradientStop { position: 1.0; color: "#20FFFFFF" }
-                    }
-                    border.width: 1
-                    border.color: "#3BFFFFFF"
-                    Behavior on x { SpringAnimation { spring: 3.2; damping: 0.45; mass: 0.7; epsilon: 0.4 } }
-                    Behavior on width { SpringAnimation { spring: 3.2; damping: 0.5; mass: 0.7; epsilon: 0.4 } }
-                }
-                Item {
-                    x: 4
-                    y: 4
-                    width: 128
-                    height: 32
-                    HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    Text {
-                        anchors.centerIn: parent
-                        text: "Appearance"
-                        color: root.page === "appearance" ? "#FFFFFF" : "#A6A4B3"
-                        font.family: Theme.font
-                        font.pixelSize: 13
-                        font.weight: root.page === "appearance" ? Theme.wSemiBold : Theme.wMedium
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.pageRequested("appearance")
-                    }
-                }
-                Item {
-                    x: 132
-                    y: 4
-                    width: 152
-                    height: 32
-                    HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    Text {
-                        anchors.centerIn: parent
-                        text: "About & credits"
-                        color: root.page === "about" ? "#FFFFFF" : "#A6A4B3"
-                        font.family: Theme.font
-                        font.pixelSize: 13
-                        font.weight: root.page === "about" ? Theme.wSemiBold : Theme.wMedium
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.pageRequested("about")
-                    }
-                }
-            }
-
-            // ——— Appearance page ———
-            Item {
-                x: 0
-                y: 114
                 width: parent.width
-                height: parent.height - 114
-                visible: root.page === "appearance"
-                opacity: root.page === "appearance" ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 180 } }
+                height: parent.height - 56
 
-                Text {
-                    id: bgLabel
-                    text: "Background"
-                    color: Theme.inkSoft
-                    font.family: Theme.font
-                    font.pixelSize: 13
-                    font.weight: Theme.wMedium
+                // ————————— Left column: background —————————
+                Item {
+                    id: leftCol
+                    x: 0
+                    y: 0
+                    width: 396
+                    height: content.height
+
+                    Text {
+                        id: bgLabel
+                        x: 0
+                        y: 0
+                        text: "Background"
+                        color: Theme.ink
+                        font.family: Theme.font
+                        font.pixelSize: 13
+                        font.weight: Theme.wMedium
+                    }
+                    Text {
+                        anchors.right: parent.right
+                        anchors.baseline: bgLabel.baseline
+                        text: "The ground behind your macros."
+                        color: Theme.inkDim
+                        font.family: Theme.font
+                        font.pixelSize: 11
+                        font.weight: Theme.wRegular
+                    }
+
+                    Grid {
+                        id: bgGrid
+                        x: 0
+                        y: 24
+                        width: parent.width
+                        columns: 2
+                        columnSpacing: 12
+                        rowSpacing: 12
+
+                        Repeater {
+                            model: root.bgOptions
+                            delegate: Item {
+                                id: bgCard
+                                readonly property bool selected: root.canonicalMode(root.backgroundMode) === modelData.mode
+                                width: (bgGrid.width - 12) / 2
+                                height: 106
+                                HoverHandler { id: bgHover; cursorShape: Qt.PointingHandCursor }
+
+                                GlassPanel {
+                                    anchors.fill: parent
+                                    radius: 14
+                                    blur: Theme.frost
+                                    backdrop: root.backdrop
+                                    liquid: true
+                                    sweep: false
+                                    hoverSweep: false
+                                    borderColor: bgCard.selected ? Theme.alpha(Theme.accent, 0.72)
+                                                                 : (bgHover.hovered ? "#40FFFFFF" : "#28FFFFFF")
+                                    fillTop: bgCard.selected ? Theme.alpha(Theme.accent, 0.13) : "#18FFFFFF"
+                                    fillBottom: bgCard.selected ? Theme.alpha(Theme.accent, 0.04) : "#0BFFFFFF"
+                                    Behavior on borderColor { ColorAnimation { duration: 150 } }
+
+                                    BackgroundPreview {
+                                        x: 7
+                                        y: 7
+                                        width: parent.width - 14
+                                        height: 62
+                                        mode: modelData.mode
+                                        tint: root.topoColor
+                                    }
+                                    Rectangle {
+                                        x: 7
+                                        y: 7
+                                        width: parent.width - 14
+                                        height: 62
+                                        radius: 10
+                                        antialiasing: true
+                                        color: "transparent"
+                                        border.width: 1
+                                        border.color: "#22FFFFFF"
+                                    }
+                                    Text {
+                                        x: 12
+                                        y: 78
+                                        text: modelData.name
+                                        color: bgCard.selected ? Theme.ink : Theme.inkSoft
+                                        font.family: Theme.font
+                                        font.pixelSize: 13
+                                        font.weight: bgCard.selected ? Theme.wSemiBold : Theme.wMedium
+                                    }
+                                    Rectangle {
+                                        x: parent.width - 32
+                                        y: 76
+                                        width: 20
+                                        height: 20
+                                        radius: 10
+                                        antialiasing: true
+                                        color: bgCard.selected ? Theme.accent : "transparent"
+                                        border.width: 1
+                                        border.color: bgCard.selected ? Theme.alpha(Theme.accent, 0.9) : "#40FFFFFF"
+                                        Glyph {
+                                            anchors.centerIn: parent
+                                            visible: bgCard.selected
+                                            name: "check"
+                                            size: 13
+                                            stroke: 2.4
+                                            color: Theme.accentInk
+                                        }
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            root.colorPickerOpen = false
+                                            root.backgroundChosen(modelData.mode)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        y: bgGrid.y + bgGrid.height + 10
+                        width: parent.width
+                        text: root.backgroundDescription(root.backgroundMode)
+                        color: Theme.inkMuted
+                        font.family: Theme.font
+                        font.pixelSize: 12
+                        font.weight: Theme.wRegular
+                        wrapMode: Text.WordWrap
+                        lineHeight: 1.2
+                    }
                 }
-                Text {
-                    anchors.left: bgLabel.right
-                    anchors.leftMargin: 10
-                    anchors.baseline: bgLabel.baseline
-                    text: "The ground behind your macros."
-                    color: Theme.inkDim
-                    font.family: Theme.font
-                    font.pixelSize: 12
-                    font.weight: Theme.wRegular
-                }
 
-                Row {
-                    id: bgCards
-                    y: 28
-                    width: parent.width
-                    spacing: 12
+                // ————————— Right column: mode, colour, glass controls —————————
+                Item {
+                    id: rightCol
+                    x: 420
+                    y: 0
+                    width: 400
+                    height: content.height
 
-                    Repeater {
-                        model: root.bgOptions
-                        delegate: Item {
-                            id: bgCard
-                            readonly property bool selected: root.backgroundMode === modelData.mode
-                            readonly property real cardW: (bgCards.width - 24) / 3
-                            width: cardW
-                            height: 152
-                            HoverHandler { id: cardHover; cursorShape: Qt.PointingHandCursor }
+                    // Topography colour
+                    Text {
+                        id: colorLabel
+                        x: 0
+                        y: 0
+                        text: "Topography colour"
+                        color: Theme.ink
+                        font.family: Theme.font
+                        font.pixelSize: 13
+                        font.weight: Theme.wMedium
+                    }
+                    Text {
+                        x: 0
+                        y: 19
+                        width: parent.width
+                        text: "Sets the contour lines and the light around your pointer."
+                        color: Theme.inkDim
+                        font.family: Theme.font
+                        font.pixelSize: 11
+                        font.weight: Theme.wRegular
+                        elide: Text.ElideRight
+                    }
+
+                    Item {
+                        id: colorRow
+                        x: 0
+                        y: 40
+                        width: parent.width
+                        height: 28
+
+                        Row {
+                            id: presetRow
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 9
+
+                            Repeater {
+                                model: root.colorPresets
+                                delegate: Item {
+                                    id: presetDot
+                                    readonly property bool active: root.isPresetActive(modelData.hex)
+                                    width: 24
+                                    height: 24
+                                    HoverHandler { id: dotHover; cursorShape: Qt.PointingHandCursor }
+
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: parent.width + 4
+                                        height: width
+                                        radius: width / 2
+                                        antialiasing: true
+                                        color: "transparent"
+                                        border.width: presetDot.active ? 1.5 : 1
+                                        border.color: presetDot.active ? Theme.accent
+                                                      : (dotHover.hovered ? "#66FFFFFF" : "transparent")
+                                        Behavior on border.color { ColorAnimation { duration: 120 } }
+                                    }
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: 18
+                                        height: 18
+                                        radius: 9
+                                        antialiasing: true
+                                        color: modelData.hex
+                                        border.width: 1
+                                        border.color: "#40FFFFFF"
+                                    }
+                                    Rectangle {
+                                        x: 6
+                                        y: 5
+                                        width: 12
+                                        height: 4
+                                        radius: 2
+                                        color: "#38FFFFFF"
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            root.colorPickerOpen = false
+                                            root.topoColorChosen(Qt.color(modelData.hex))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Custom colour pill.
+                        Item {
+                            id: customBtn
+                            anchors.left: presetRow.right
+                            anchors.leftMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: customRow.implicitWidth + 24
+                            height: 28
+                            HoverHandler { id: customHover; cursorShape: Qt.PointingHandCursor }
 
                             Rectangle {
                                 anchors.fill: parent
-                                radius: 16
+                                radius: 14
                                 antialiasing: true
-                                color: bgCard.selected ? "#16CDB9FF" : (cardHover.hovered ? "#10FFFFFF" : "#0AFFFFFF")
+                                color: root.colorPickerOpen ? Theme.alpha(Theme.accent, 0.16)
+                                       : (customHover.hovered ? "#1AFFFFFF" : "#0FFFFFFF")
                                 border.width: 1
-                                border.color: bgCard.selected ? "#8CCDB9FF" : (cardHover.hovered ? "#32FFFFFF" : "#17FFFFFF")
-                                Behavior on color { ColorAnimation { duration: 140 } }
-                                Behavior on border.color { ColorAnimation { duration: 140 } }
+                                border.color: root.colorPickerOpen ? Theme.alpha(Theme.accent, 0.7)
+                                               : (customHover.hovered ? "#3AFFFFFF" : "#1FFFFFFF")
+                                Behavior on color { ColorAnimation { duration: 130 } }
+                                Behavior on border.color { ColorAnimation { duration: 130 } }
                             }
-                            BackgroundPreview {
-                                x: 8
-                                y: 8
-                                width: parent.width - 16
-                                height: 94
-                                mode: modelData.mode
-                            }
-                            Rectangle {
-                                x: 8
-                                y: 8
-                                width: parent.width - 16
-                                height: 94
-                                radius: 11
-                                color: "transparent"
-                                border.width: 1
-                                border.color: "#1AFFFFFF"
-                            }
-                            Text {
-                                x: 14
-                                y: 114
-                                text: modelData.name
-                                color: bgCard.selected ? Theme.ink : Theme.inkSoft
-                                font.family: Theme.font
-                                font.pixelSize: 13
-                                font.weight: Theme.wMedium
-                            }
-                            Rectangle {
-                                anchors.right: parent.right
-                                anchors.rightMargin: 12
-                                y: 111
-                                width: 20
-                                height: 20
-                                radius: 10
-                                color: bgCard.selected ? Theme.accent : "transparent"
-                                border.width: 1
-                                border.color: bgCard.selected ? "#80FFFFFF" : "#40FFFFFF"
-                                Glyph {
-                                    anchors.centerIn: parent
-                                    visible: bgCard.selected
-                                    name: "check"
-                                    size: 13
-                                    stroke: 2.4
-                                    color: Theme.accentInk
+                            Row {
+                                id: customRow
+                                anchors.centerIn: parent
+                                spacing: 6
+
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 14
+                                    height: 14
+                                    radius: 4
+                                    antialiasing: true
+                                    gradient: Gradient {
+                                        orientation: Gradient.Horizontal
+                                        GradientStop { position: 0.0; color: "#F4F4F4" }
+                                        GradientStop { position: 0.35; color: "#C9C9C9" }
+                                        GradientStop { position: 0.65; color: "#8C8C8C" }
+                                        GradientStop { position: 1.0; color: "#4A4A4A" }
+                                    }
+                                    border.width: 1
+                                    border.color: "#55FFFFFF"
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "Custom"
+                                    color: root.colorPickerOpen ? Theme.ink : Theme.inkSoft
+                                    font.family: Theme.font
+                                    font.pixelSize: 12
+                                    font.weight: Theme.wMedium
                                 }
                             }
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: root.backgroundChosen(modelData.mode)
+                                onClicked: root.colorPickerOpen = !root.colorPickerOpen
                             }
                         }
                     }
-                }
 
-                Text {
-                    y: bgCards.y + bgCards.height + 12
-                    width: parent.width
-                    text: root.backgroundDescription(root.backgroundMode)
-                    color: Theme.inkMuted
-                    font.family: Theme.font
-                    font.pixelSize: 13
-                    font.weight: Theme.wRegular
-                    wrapMode: Text.WordWrap
-                }
-
-                // Cursor light switch.
-                Rectangle {
-                    y: bgCards.y + bgCards.height + 56
-                    width: parent.width
-                    height: 70
-                    radius: 16
-                    antialiasing: true
-                    color: "#0BFFFFFF"
-                    border.width: 1
-                    border.color: "#15FFFFFF"
-
-                    Item {
-                        x: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 34
-                        height: 34
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 11
-                            color: "#14FFFFFF"
-                            border.width: 1
-                            border.color: "#1EFFFFFF"
-                        }
-                        Glyph {
-                            anchors.centerIn: parent
-                            name: "sun-moon"
-                            size: 18
-                            stroke: 1.7
-                            color: Theme.inkSoft
-                        }
-                    }
+                    // ——— Glass and light controls: 2 x 3 frosted cells ———
                     Text {
-                        x: 64
-                        y: 15
-                        text: "Cursor light"
+                        id: glassLabel
+                        x: 0
+                        y: 86
+                        text: "Glass & light"
                         color: Theme.ink
                         font.family: Theme.font
-                        font.pixelSize: 14
+                        font.pixelSize: 13
                         font.weight: Theme.wMedium
                     }
                     Text {
-                        x: 64
-                        y: 38
-                        text: "Lights up the background under your pointer and fades with distance."
-                        color: Theme.inkMuted
+                        anchors.right: parent.right
+                        anchors.baseline: glassLabel.baseline
+                        text: "Frost blurs every panel evenly."
+                        color: Theme.inkDim
                         font.family: Theme.font
-                        font.pixelSize: 12
+                        font.pixelSize: 11
                         font.weight: Theme.wRegular
                     }
-                    ToggleSwitch {
-                        anchors.right: parent.right
-                        anchors.rightMargin: 18
-                        anchors.verticalCenter: parent.verticalCenter
-                        checked: root.cursorLight
-                        onToggled: (value) => root.cursorLightToggled(value)
+                    Item {
+                        id: controls
+                        x: 0
+                        y: 108
+                        width: parent.width
+                        height: 190
+
+                        // Light sweeps (toggle).
+                        GlassPanel {
+                            x: 0
+                            y: 0
+                            width: (controls.width - 8) / 2
+                            height: 58
+                            radius: 14
+                            blur: Theme.frost
+                            backdrop: root.backdrop
+                            liquid: true
+                            sweep: false
+                            hoverSweep: false
+                            fillTop: "#16FFFFFF"
+                            fillBottom: "#09FFFFFF"
+                            borderColor: "#26FFFFFF"
+
+                            Item {
+                                x: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 26
+                                height: 26
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 8
+                                    color: "#14FFFFFF"
+                                    border.width: 1
+                                    border.color: "#1FFFFFFF"
+                                }
+                                Glyph {
+                                    anchors.centerIn: parent
+                                    name: "sparkles"
+                                    size: 14
+                                    stroke: 1.8
+                                    color: Theme.inkSoft
+                                }
+                            }
+                            Text {
+                                x: 46
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Light sweeps"
+                                color: Theme.ink
+                                font.family: Theme.font
+                                font.pixelSize: 13
+                                font.weight: Theme.wMedium
+                            }
+                            ToggleSwitch {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                checked: root.glassSheen
+                                onToggled: (value) => root.glassSheenToggled(value)
+                            }
+                        }
+
+                        // Cursor light (toggle).
+                        GlassPanel {
+                            x: (controls.width - 8) / 2 + 8
+                            y: 0
+                            width: (controls.width - 8) / 2
+                            height: 58
+                            radius: 14
+                            blur: Theme.frost
+                            backdrop: root.backdrop
+                            liquid: true
+                            sweep: false
+                            hoverSweep: false
+                            fillTop: "#16FFFFFF"
+                            fillBottom: "#09FFFFFF"
+                            borderColor: "#26FFFFFF"
+
+                            Item {
+                                x: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 26
+                                height: 26
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 8
+                                    color: "#14FFFFFF"
+                                    border.width: 1
+                                    border.color: "#1FFFFFFF"
+                                }
+                                Glyph {
+                                    anchors.centerIn: parent
+                                    name: "sun-moon"
+                                    size: 14
+                                    stroke: 1.8
+                                    color: Theme.inkSoft
+                                }
+                            }
+                            Text {
+                                x: 46
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Cursor light"
+                                color: Theme.ink
+                                font.family: Theme.font
+                                font.pixelSize: 13
+                                font.weight: Theme.wMedium
+                            }
+                            ToggleSwitch {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                checked: root.cursorLight
+                                onToggled: (value) => root.cursorLightToggled(value)
+                            }
+                        }
+
+                        // Cursor light strength (slider, 0..100%).
+                        GlassPanel {
+                            id: strengthCell
+                            x: 0
+                            y: 66
+                            width: (controls.width - 8) / 2
+                            height: 58
+                            radius: 14
+                            blur: Theme.frost
+                            backdrop: root.backdrop
+                            liquid: true
+                            sweep: false
+                            hoverSweep: false
+                            fillTop: "#16FFFFFF"
+                            fillBottom: "#09FFFFFF"
+                            borderColor: "#26FFFFFF"
+                            opacity: root.cursorLight ? 1.0 : 0.45
+                            Behavior on opacity { NumberAnimation { duration: 140 } }
+
+                            Item {
+                                x: 12
+                                y: 16
+                                width: 26
+                                height: 26
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 8
+                                    color: "#14FFFFFF"
+                                    border.width: 1
+                                    border.color: "#1FFFFFFF"
+                                }
+                                Glyph {
+                                    anchors.centerIn: parent
+                                    name: "orbit"
+                                    size: 14
+                                    stroke: 1.8
+                                    color: Theme.inkSoft
+                                }
+                            }
+                            Text {
+                                x: 46
+                                y: 9
+                                text: "Cursor strength"
+                                color: Theme.ink
+                                font.family: Theme.font
+                                font.pixelSize: 12
+                                font.weight: Theme.wMedium
+                            }
+                            MiniSlider {
+                                id: cursorSlider
+                                x: 46
+                                y: 31
+                                width: 82
+                                from: 0.1
+                                to: 1.0
+                                step: 0.05
+                                value: root.cursorStrength
+                                onEdited: (v) => root.cursorStrengthChosen(v)
+                            }
+                            Text {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                y: 31
+                                width: 38
+                                horizontalAlignment: Text.AlignRight
+                                text: Math.round(cursorSlider.visualValue * 100) + "%"
+                                color: Theme.inkSoft
+                                font.family: Theme.font
+                                font.pixelSize: 11
+                                font.weight: Theme.wMedium
+                                font.features: ({ "tnum": 1 })
+                            }
+                        }
+
+                        // Motion speed (slider, 0.25..3.0).
+                        GlassPanel {
+                            id: speedCell
+                            x: (controls.width - 8) / 2 + 8
+                            y: 66
+                            width: (controls.width - 8) / 2
+                            height: 58
+                            radius: 14
+                            blur: Theme.frost
+                            backdrop: root.backdrop
+                            liquid: true
+                            sweep: false
+                            hoverSweep: false
+                            fillTop: "#16FFFFFF"
+                            fillBottom: "#09FFFFFF"
+                            borderColor: "#26FFFFFF"
+
+                            Item {
+                                x: 12
+                                y: 16
+                                width: 26
+                                height: 26
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 8
+                                    color: "#14FFFFFF"
+                                    border.width: 1
+                                    border.color: "#1FFFFFFF"
+                                }
+                                Glyph {
+                                    anchors.centerIn: parent
+                                    name: "move-vertical"
+                                    size: 14
+                                    stroke: 1.8
+                                    color: Theme.inkSoft
+                                }
+                            }
+                            Text {
+                                x: 46
+                                y: 9
+                                text: "Motion speed"
+                                color: Theme.ink
+                                font.family: Theme.font
+                                font.pixelSize: 12
+                                font.weight: Theme.wMedium
+                            }
+                            MiniSlider {
+                                id: speedSlider
+                                x: 46
+                                y: 31
+                                width: 82
+                                from: 0.25
+                                to: 3.0
+                                step: 0.05
+                                value: root.motionSpeed
+                                onEdited: (v) => root.motionSpeedChosen(v)
+                            }
+                            Text {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                y: 31
+                                width: 38
+                                horizontalAlignment: Text.AlignRight
+                                text: speedSlider.visualValue.toFixed(2) + "\u00D7"
+                                color: Theme.inkSoft
+                                font.family: Theme.font
+                                font.pixelSize: 11
+                                font.weight: Theme.wMedium
+                                font.features: ({ "tnum": 1 })
+                            }
+                        }
+
+                        // Glass frost (slider, 0..100%).
+                        GlassPanel {
+                            id: frostCell
+                            x: 0
+                            y: 132
+                            width: (controls.width - 8) / 2
+                            height: 58
+                            radius: 14
+                            blur: Theme.frost
+                            backdrop: root.backdrop
+                            liquid: true
+                            sweep: false
+                            hoverSweep: false
+                            fillTop: "#16FFFFFF"
+                            fillBottom: "#09FFFFFF"
+                            borderColor: "#26FFFFFF"
+
+                            Item {
+                                x: 12
+                                y: 16
+                                width: 26
+                                height: 26
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 8
+                                    color: "#14FFFFFF"
+                                    border.width: 1
+                                    border.color: "#1FFFFFFF"
+                                }
+                                Glyph {
+                                    anchors.centerIn: parent
+                                    name: "layers"
+                                    size: 14
+                                    stroke: 1.8
+                                    color: Theme.inkSoft
+                                }
+                            }
+                            Text {
+                                x: 46
+                                y: 9
+                                text: "Glass frost"
+                                color: Theme.ink
+                                font.family: Theme.font
+                                font.pixelSize: 12
+                                font.weight: Theme.wMedium
+                            }
+                            MiniSlider {
+                                id: frostSlider
+                                x: 46
+                                y: 31
+                                width: 82
+                                from: 0.0
+                                to: 1.0
+                                step: 0.05
+                                value: root.tabFrost
+                                onEdited: (v) => root.tabFrostChosen(v)
+                            }
+                            Text {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                y: 31
+                                width: 38
+                                horizontalAlignment: Text.AlignRight
+                                text: Math.round(frostSlider.visualValue * 100) + "%"
+                                color: Theme.inkSoft
+                                font.family: Theme.font
+                                font.pixelSize: 11
+                                font.weight: Theme.wMedium
+                                font.features: ({ "tnum": 1 })
+                            }
+                        }
                     }
                 }
 
-                Text {
-                    y: parent.height - 26
-                    width: parent.width
-                    text: root.configPath !== "" ? "Saved automatically  ·  " + root.configPath : "Saved automatically"
-                    color: Theme.inkFaint
-                    font.family: Theme.font
-                    font.pixelSize: 11
-                    font.weight: Theme.wRegular
-                    elide: Text.ElideMiddle
+                // Click anywhere outside the custom picker to close it.
+                MouseArea {
+                    x: 0
+                    y: 0
+                    width: content.width
+                    height: content.height
+                    z: 5
+                    visible: root.colorPickerOpen
+                    enabled: root.colorPickerOpen
+                    hoverEnabled: true
+                    onClicked: root.colorPickerOpen = false
                 }
-            }
 
-            // ——— About & credits page ———
-            Item {
-                x: 0
-                y: 114
-                width: parent.width
-                height: parent.height - 114
-                visible: root.page === "about"
-                opacity: root.page === "about" ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 180 } }
+                // Custom colour flyout (overlays the right column so nothing shifts).
+                GlassPanel {
+                    id: pickerFlyout
+                    z: 10
+                    x: 512
+                    y: 78
+                    width: 308
+                    height: 226
+                    radius: 16
+                    blur: Theme.frost
+                    backdrop: root.backdrop
+                    shadow: Theme.frost > 0.001
+                    fillTop: "#B31E1E1E"
+                    fillBottom: "#B3121212"
+                    borderColor: "#38FFFFFF"
+                    liquid: true
+                    sweep: false
+                    hoverSweep: false
 
-                Row {
-                    id: aboutBrand
-                    spacing: 14
+                    opacity: root.colorPickerOpen ? 1.0 : 0.0
+                    visible: opacity > 0.001
+                    enabled: root.colorPickerOpen
+                    Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.AllButtons
+                        onPressed: (mouse) => { mouse.accepted = true }
+                    }
+
+                    Text {
+                        x: 16
+                        y: 15
+                        text: "Custom colour"
+                        color: Theme.inkSoft
+                        font.family: Theme.font
+                        font.pixelSize: 12
+                        font.weight: Theme.wMedium
+                    }
                     Item {
-                        width: 46
-                        height: 46
+                        id: flyoutClose
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10
+                        y: 10
+                        width: 26
+                        height: 26
+                        HoverHandler { id: flyHover; cursorShape: Qt.PointingHandCursor }
                         Rectangle {
                             anchors.fill: parent
-                            radius: 14
-                            antialiasing: true
-                            gradient: Gradient {
-                                GradientStop { position: 0.0; color: "#38FFFFFF" }
-                                GradientStop { position: 1.0; color: "#12FFFFFF" }
-                            }
+                            radius: 13
+                            color: flyHover.hovered ? "#1CFFFFFF" : "transparent"
                             border.width: 1
-                            border.color: "#40FFFFFF"
+                            border.color: flyHover.hovered ? "#2EFFFFFF" : "transparent"
                         }
                         Glyph {
                             anchors.centerIn: parent
-                            name: "infinity"
-                            size: 28
+                            name: "x"
+                            size: 13
                             stroke: 1.9
-                            color: "#FFFFFF"
+                            color: Theme.inkSoft
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.colorPickerOpen = false
                         }
                     }
-                    Item {
-                        width: aboutName.implicitWidth
-                        height: 46
-                        Text {
-                            id: aboutName
-                            y: 2
-                            text: "Aurora Hub"
-                            color: Theme.ink
-                            font.family: Theme.font
-                            font.pixelSize: 19
-                            font.weight: Theme.wSemiBold
-                            font.letterSpacing: -0.2
-                        }
-                        Text {
-                            y: 28
-                            text: "Version 1.0.0  ·  Windows 10 & 11  ·  Qt 6"
-                            color: Theme.inkDim
-                            font.family: Theme.font
-                            font.pixelSize: 12
-                            font.weight: Theme.wRegular
-                        }
+
+                    ColorPicker {
+                        id: picker
+                        x: 14
+                        y: 40
+                        width: parent.width - 28
+                        height: 172
+                        color: root.topoColor
+                        onPicked: (value) => root.topoColorChosen(value)
                     }
-                }
-
-                Text {
-                    y: 62
-                    width: parent.width
-                    text: "A quiet, glassy macro hub. The macro tabs, aim chart, key map and tuning sheet are rebuilt in Qt Quick with a backdrop that reacts to your pointer."
-                    color: Theme.inkMuted
-                    font.family: Theme.font
-                    font.pixelSize: 13
-                    font.weight: Theme.wRegular
-                    wrapMode: Text.WordWrap
-                    lineHeight: 1.25
-                }
-
-                Rectangle {
-                    y: 132
-                    width: parent.width
-                    height: creditsCol.implicitHeight + 36
-                    radius: 16
-                    antialiasing: true
-                    color: "#0BFFFFFF"
-                    border.width: 1
-                    border.color: "#15FFFFFF"
-
-                    Column {
-                        id: creditsCol
-                        x: 18
-                        y: 18
-                        width: parent.width - 36
-                        spacing: 0
-
-                        Repeater {
-                            model: [
-                                { label: "Icons", value: "Lucide — ISC License" },
-                                { label: "Typeface", value: "Inter by Rasmus Andersson — SIL OFL 1.1" },
-                                { label: "Notices", value: "Dear ImGui (MIT)  ·  JSON for Modern C++ (MIT)" }
-                            ]
-                            delegate: Item {
-                                width: creditsCol.width
-                                height: 34
-                                Text {
-                                    x: 0
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 108
-                                    text: modelData.label
-                                    color: Theme.inkDim
-                                    font.family: Theme.font
-                                    font.pixelSize: 12
-                                    font.weight: Theme.wMedium
-                                }
-                                Text {
-                                    x: 112
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width - 112
-                                    text: modelData.value
-                                    color: Theme.inkSoft
-                                    font.family: Theme.font
-                                    font.pixelSize: 13
-                                    font.weight: Theme.wRegular
-                                    elide: Text.ElideRight
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            width: creditsCol.width
-                            height: 1
-                            color: "#17FFFFFF"
-                        }
-                        Item { width: 1; height: 14 }
-                        Text {
-                            width: creditsCol.width
-                            text: "Glass effect: PrismGlass by DENZ Automation. All credits: LICENSES.txt"
-                            color: Theme.ink
-                            font.family: Theme.font
-                            font.pixelSize: 13
-                            font.weight: Theme.wMedium
-                            wrapMode: Text.WordWrap
-                        }
-                        Item { width: 1; height: 4 }
-                        Text {
-                            width: creditsCol.width
-                            text: "The full license texts for the glass effect, fonts, icons and third-party libraries ship next to Aurora Hub.exe."
-                            color: Theme.inkDim
-                            font.family: Theme.font
-                            font.pixelSize: 12
-                            font.weight: Theme.wRegular
-                            wrapMode: Text.WordWrap
-                            lineHeight: 1.2
-                        }
-                    }
-                }
-
-                Text {
-                    y: parent.height - 26
-                    width: parent.width
-                    text: "Macro execution is not part of this interface build."
-                    color: Theme.inkFaint
-                    font.family: Theme.font
-                    font.pixelSize: 11
-                    font.weight: Theme.wRegular
                 }
             }
         }

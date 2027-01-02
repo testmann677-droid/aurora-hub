@@ -30,7 +30,16 @@ AppController::AppController(QObject *parent)
 
 QString AppController::version() const
 {
-    return QStringLiteral("1.0.0");
+    return QStringLiteral("1.2.0");
+}
+
+bool AppController::hooksActive() const
+{
+#ifdef Q_OS_WIN
+    return true;
+#else
+    return false;
+#endif
 }
 
 QString AppController::configPath() const

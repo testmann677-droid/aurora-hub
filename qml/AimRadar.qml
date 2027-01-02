@@ -1,7 +1,7 @@
 import QtQuick
 import AuroraHub
 
-// Aim pattern chart: dotted polar guides, a grey "hand" loop and a lavender "result" loop.
+// Aim pattern chart: dotted polar guides, a neutral grey "hand" loop and a silver-white "result" loop.
 Item {
     id: root
 
@@ -68,26 +68,26 @@ Item {
 
         // ——— Guide rings ———
         ctx.lineWidth = 1.1
-        ctx.strokeStyle = "rgba(255,255,255,0.26)"
+        ctx.strokeStyle = "rgba(255,255,255,0.22)"
         ctx.beginPath()
         ctx.arc(cx, cy, R, 0, Math.PI * 2)
         ctx.stroke()
 
         ctx.lineWidth = 1.0
-        ctx.strokeStyle = "rgba(255,255,255,0.085)"
+        ctx.strokeStyle = "rgba(255,255,255,0.075)"
         ctx.beginPath()
         ctx.arc(cx, cy, R * 0.82, 0, Math.PI * 2)
         ctx.stroke()
         ctx.beginPath()
         ctx.arc(cx, cy, R * 0.58, 0, Math.PI * 2)
         ctx.stroke()
-        ctx.strokeStyle = "rgba(255,255,255,0.05)"
+        ctx.strokeStyle = "rgba(255,255,255,0.045)"
         ctx.beginPath()
         ctx.arc(cx, cy, R * 0.34, 0, Math.PI * 2)
         ctx.stroke()
 
         // ——— Dotted spokes ———
-        ctx.fillStyle = "rgba(255,255,255,0.16)"
+        ctx.fillStyle = "rgba(255,255,255,0.14)"
         for (var s = 0; s < 12; s++) {
             var a = s * Math.PI * 2 / 12
             for (var k = 0; k < 11; k++) {
@@ -99,8 +99,8 @@ Item {
                 ctx.fill()
             }
         }
-        // dotted guide rings
-        ctx.fillStyle = "rgba(255,255,255,0.10)"
+        // Dotted guide rings.
+        ctx.fillStyle = "rgba(255,255,255,0.09)"
         for (var ring = 1; ring <= 2; ring++) {
             var rr2 = R * (0.34 + ring * 0.16)
             for (var d = 0; d < 44; d++) {
@@ -111,26 +111,34 @@ Item {
             }
         }
 
-        // ——— Hand: grey loop ———
+        // ——— Hand: neutral grey loop ———
         var handPts = blobPoints(cx, cy, R * 0.86, 0.060, phase)
         blobPath(ctx, handPts)
-        ctx.fillStyle = "rgba(255,255,255,0.055)"
+        ctx.fillStyle = "rgba(255,255,255,0.045)"
         ctx.fill()
-        ctx.lineWidth = 2.2
-        ctx.strokeStyle = "rgba(176,174,190,0.88)"
+        ctx.lineWidth = 2.0
+        ctx.strokeStyle = "rgba(182,182,182,0.80)"
         ctx.stroke()
 
-        // ——— Result: lavender loop ———
+        // ——— Result: silver-white loop with a soft glow ———
         var resultVar = (root.compareOn ? 0.030 : 0.042) * (0.65 + 0.35 * p)
         var resultPts = blobPoints(cx, cy, R * 0.86, resultVar, phase + 2.0)
         blobPath(ctx, resultPts)
         if (root.compareOn) {
-            ctx.fillStyle = "rgba(205,185,255,0.08)"
+            ctx.save()
+            ctx.shadowColor = "rgba(239,239,239,0.50)"
+            ctx.shadowBlur = 10
+            ctx.fillStyle = "rgba(239,239,239,0.085)"
             ctx.fill()
+            ctx.restore()
         }
-        ctx.lineWidth = 2.0
-        ctx.strokeStyle = root.compareOn ? "rgba(205,185,255,0.95)" : "rgba(214,198,255,0.80)"
+        ctx.save()
+        ctx.shadowColor = "rgba(239,239,239,0.55)"
+        ctx.shadowBlur = 7
+        ctx.lineWidth = 2.2
+        ctx.strokeStyle = root.compareOn ? "rgba(246,246,246,0.98)" : "rgba(239,239,239,0.88)"
         ctx.stroke()
+        ctx.restore()
 
         // ——— Outer anchor nodes ———
         for (var i = 0; i < 8; i++) {
@@ -138,29 +146,29 @@ Item {
             var nx = cx + Math.cos(na) * R
             var ny = cy + Math.sin(na) * R
             ctx.beginPath()
-            ctx.arc(nx, ny, 5.2, 0, Math.PI * 2)
-            ctx.fillStyle = "rgba(20,20,26,0.9)"
+            ctx.arc(nx, ny, 5.4, 0, Math.PI * 2)
+            ctx.fillStyle = "rgba(16,16,16,0.92)"
             ctx.fill()
             ctx.beginPath()
-            ctx.arc(nx, ny, 2.6, 0, Math.PI * 2)
-            ctx.fillStyle = "rgba(238,236,246,0.92)"
+            ctx.arc(nx, ny, 2.4, 0, Math.PI * 2)
+            ctx.fillStyle = "rgba(230,230,230,0.92)"
             ctx.fill()
         }
 
         // ——— Response arc at the center ———
-        ctx.lineWidth = 2.4
-        ctx.strokeStyle = "rgba(244,243,248,0.88)"
+        ctx.lineWidth = 2.2
+        ctx.strokeStyle = "rgba(239,239,239,0.88)"
         ctx.beginPath()
         ctx.arc(cx, cy, R * 0.20, Math.PI * 0.86 + phase * 0.10, Math.PI * 1.42 + phase * 0.10)
         ctx.stroke()
         ctx.beginPath()
         ctx.arc(cx, cy, 2.6, 0, Math.PI * 2)
-        ctx.fillStyle = "rgba(244,243,248,0.95)"
+        ctx.fillStyle = "rgba(245,245,245,0.95)"
         ctx.fill()
 
         if (root.compareOn) {
             ctx.lineWidth = 1.2
-            ctx.strokeStyle = "rgba(205,185,255,0.55)"
+            ctx.strokeStyle = "rgba(239,239,239,0.52)"
             ctx.beginPath()
             ctx.arc(cx, cy, R * 0.28, 0, Math.PI * 2)
             ctx.stroke()

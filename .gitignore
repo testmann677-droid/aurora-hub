@@ -2,6 +2,9 @@
 build/
 build-*/
 out/
+dist/
+assets/fonts/
+*.tar.xz
 
 # Local review tooling (Qt for Linux, Xvfb, captured frames)
 .tools/
@@ -9,7 +12,6 @@ out/
 shots/
 aqtinstall.log
 
-# Local review tooling (Qt for Linux, Xvfb, captured frames)
 # IDE and OS noise
 .vs/
 .vscode/

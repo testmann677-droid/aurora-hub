@@ -1,0 +1,88 @@
+PASS key parsing across 42 keys
+PASS key aliases resolve to canonical keys
+PASS disabled macro ignores activation
+PASS toggle key enables macro and reports it
+PASS toggle-enabled macro runs
+PASS toggle key disables macro
+PASS disabled again ignores activation
+PASS paused ignores activation
+PASS capture mode blocks actions
+PASS macro runs after capture ends
+PASS paused before F8
+PASS F8 starts running
+PASS F8 then activation runs
+PASS instant build holds place
+PASS F12 releases held outputs
+PASS F12 stops running
+PASS F12 stops macros
+PASS drag edit before style
+PASS drag edit before holds select
+PASS drag edit releases select
+PASS drag edit after style
+PASS drag edit after holds select
+PASS drag edit after releases and equips style
+PASS single edit runs once per press
+PASS single edit does not repeat
+PASS rapid edit repeats single edit while held
+PASS rapid edit stops after release
+PASS simple edit spams building edit while held
+PASS simple edit stops after release
+PASS instant build holds place building
+PASS instant build releases on toggle
+PASS instant build holds again
+PASS instant build releases on pause
+PASS instant build without keyboard place does nothing
+PASS prefire waits for shoot-to-wall delay
+PASS prefire shoots, then wall, then places
+PASS wall retake holds place when shoot is pressed
+PASS wall retake taps wall and releases place on shoot up
+PASS wall retake arms while shoot is already held
+PASS wall retake completes from pre-held shoot
+PASS click sprint waits before tapping sprint
+PASS click sprint taps sprint after shoot delay
+PASS click sprint release is quiet
+PASS crouch peek crouches before shooting
+PASS crouch peek shoots after crouch delay
+PASS crouch peek releases shoot
+PASS anti aim spams crouch while activation is on
+PASS anti aim stops on second activation
+PASS anti aim stops when macro is disabled
+PASS zenn mantle stair places stair, rotates once, holds place and spams jump
+PASS zenn mantle stair stops and releases place
+PASS zenn mantle stair stops jump spam
+PASS zenn mantle wall/floor runs build and jump timelines together
+PASS zenn mantle wall/floor stops and releases place
+PASS zenn mantle wall/floor stops both loops
+PASS weapon pullout before waits before edit
+PASS weapon pullout before equips then edits
+PASS weapon pullout releases edit
+PASS weapon pullout after waits before style
+PASS weapon pullout after taps style after edit
+PASS weapon pullout after lets edit release pass
+PASS fast heal waits before shooting
+PASS fast heal selects util then shoots
+PASS pickup hold repeats interact while activation is held
+PASS pickup hold stops after release
+PASS pickup toggle repeats interact while latched
+PASS pickup toggle stops on second press
+PASS own combo plays recorded sequence with step delays
+PASS disabled own combo does nothing
+PASS own combo toggle key enables and reports combo:c2
+PASS second own combo plays independently
+PASS own combo toggle disables combo:c1
+PASS disabled first own combo does nothing
+PASS drag edit holds select before pause
+PASS pausing releases held select
+PASS empty key bindings do nothing
+PASS stopAll test holds place before stopping
+PASS stopAll releases held keys
+PASS weapon pullout quick tap equips style first
+PASS crouch peek quick click crouches first
+PASS wall retake fast click holds place, taps wall, releases place
+PASS combo starts before edit
+PASS apply cancels in-flight combo when steps change
+PASS apply pausing reports runningChanged(false)
+PASS apply pausing releases held place
+PASS prefire 80ms delay timing lower bound
+PASS rapid edit chain delay timing lower bound
+SUMMARY 87/87

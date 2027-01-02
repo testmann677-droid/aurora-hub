@@ -34,7 +34,6 @@ echo Using "%WINDEPLOYQT%"
 "%WINDEPLOYQT%" --release --qmldir "%QMLDIR%" "%EXE%"
 if errorlevel 1 exit /b %errorlevel%
 
-if exist "%ROOT%\LICENSES.txt" copy /Y "%ROOT%\LICENSES.txt" "%ROOT%\build\Release\LICENSES.txt" >nul
 
 echo Deployed to "%ROOT%\build\Release"
 endlocal

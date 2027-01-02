@@ -11,6 +11,7 @@ class AppController final : public QObject
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(QString configPath READ configPath CONSTANT)
     Q_PROPERTY(QString qaMode READ qaMode CONSTANT)
+    Q_PROPERTY(bool hooksActive READ hooksActive CONSTANT)
 
 public:
     explicit AppController(QObject *parent = nullptr);
@@ -18,6 +19,8 @@ public:
     QString version() const;
     QString configPath() const;
     QString qaMode() const;
+    // True when the global macro hook is compiled in (Windows).
+    bool hooksActive() const;
 
     // JSON persistence in QStandardPaths::AppDataLocation/config.json
     Q_INVOKABLE QVariantMap loadConfig() const;

@@ -21,8 +21,4 @@ $ttf = Join-Path $extract 'extras\ttf'
 foreach ($name in 'Inter-Regular.ttf', 'Inter-Medium.ttf', 'Inter-SemiBold.ttf', 'Inter-Bold.ttf') {
     Copy-Item (Join-Path $ttf $name) (Join-Path $fontsDir $name) -Force
 }
-$license = Join-Path $extract 'LICENSE.txt'
-if (Test-Path $license) {
-    Copy-Item $license (Join-Path $fontsDir 'Inter-LICENSE.txt') -Force
-}
 Get-ChildItem $fontsDir | Select-Object Name, Length

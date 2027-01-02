@@ -1,83 +1,152 @@
 === editing (tab:editing) ===
 backend '': exit code 0
-captured editing.png (427513 bytes)
+captured editing.png (429876 bytes)
 === building (tab:building) ===
 backend '': exit code 0
-captured building.png (436349 bytes)
+captured building.png (440676 bytes)
 === movement (tab:movement) ===
 backend '': exit code 0
-captured movement.png (427038 bytes)
+captured movement.png (429554 bytes)
 === utility (tab:utility) ===
 backend '': exit code 0
-captured utility.png (422196 bytes)
+captured utility.png (442496 bytes)
 === aim (tab:aim) ===
 backend '': exit code 0
-captured aim.png (479947 bytes)
+captured aim.png (465875 bytes)
 === keys (tab:keys) ===
 backend '': exit code 0
-captured keys.png (442723 bytes)
-=== keyforge (keyforge-demo) ===
+captured keys.png (328139 bytes)
+=== keys60 (tab:keys:60) ===
 backend '': exit code 0
-captured keyforge.png (413862 bytes)
+captured keys60.png (315685 bytes)
+=== keys75 (tab:keys:75) ===
+backend '': exit code 0
+captured keys75.png (328101 bytes)
+=== keys100 (tab:keys:100) ===
+backend '': exit code 0
+captured keys100.png (337827 bytes)
+=== keyboard-inspector (keyboard-inspector) ===
+backend '': exit code 0
+captured keyboard-inspector.png (238907 bytes)
 === fortnite (fortnite) ===
 backend '': exit code 0
-captured fortnite.png (417538 bytes)
+captured fortnite.png (395360 bytes)
 === overview (overview) ===
 backend '': exit code 0
-captured overview.png (405915 bytes)
+captured overview.png (355121 bytes)
+=== brand (brand) ===
+backend '': exit code 0
+captured brand.png (422438 bytes)
 === update (update) ===
 backend '': exit code 0
-captured update.png (425922 bytes)
+captured update.png (430047 bytes)
 === frost (frost:tab:editing) ===
 backend '': exit code 0
-captured frost.png (396055 bytes)
+captured frost.png (399590 bytes)
+=== frost0 (frost0:tab:editing) ===
+backend '': exit code 0
+captured frost0.png (511888 bytes)
+=== frost0-settings (frost0:settings) ===
+backend '': exit code 0
+captured frost0-settings.png (563711 bytes)
 === settings (settings) ===
 backend '': exit code 0
-captured settings.png (329791 bytes)
+captured settings.png (329133 bytes)
 === settings-color (settings-color) ===
 backend '': exit code 0
-captured settings-color.png (315852 bytes)
-=== about (about) ===
-backend '': exit code 0
-captured about.png (427509 bytes)
+captured settings-color.png (315232 bytes)
 === tune (tune:editing:dragEdit) ===
 backend '': exit code 0
-captured tune.png (252769 bytes)
-=== tune-move (tune:movement:clickSprint) ===
+captured tune.png (283192 bytes)
+=== tune-single (tune:editing:singleEdit) ===
 backend '': exit code 0
-captured tune-move.png (280264 bytes)
-=== tune-after (tune-after) ===
+captured tune-single.png (248246 bytes)
+=== tune-rapid (tune:editing:doubleEdit) ===
 backend '': exit code 0
-captured tune-after.png (293916 bytes)
+captured tune-rapid.png (256098 bytes)
+=== tune-simple (tune:editing:simpleEdit) ===
+backend '': exit code 0
+captured tune-simple.png (247958 bytes)
+=== tune-instant (tune:building:instantBuild) ===
+backend '': exit code 0
+captured tune-instant.png (239842 bytes)
+=== tune-instant-warn (tune-instant-warn) ===
+backend '': exit code 0
+captured tune-instant-warn.png (250254 bytes)
+=== tune-instant-ready (tune-instant-ready) ===
+backend '': exit code 0
+captured tune-instant-ready.png (240083 bytes)
+=== tune-prefire (tune:building:prefire) ===
+backend '': exit code 0
+captured tune-prefire.png (252390 bytes)
+=== tune-wallretake (tune:building:wallRetake) ===
+backend '': exit code 0
+captured tune-wallretake.png (267167 bytes)
+=== tune-clicksprint (tune:movement:clickSprint) ===
+backend '': exit code 0
+captured tune-clicksprint.png (246140 bytes)
+=== tune-zenn (tune:movement:zennMantle) ===
+backend '': exit code 0
+captured tune-zenn.png (265305 bytes)
+=== tune-zenn-wallfloor (tune-zenn-wallfloor) ===
+backend '': exit code 0
+captured tune-zenn-wallfloor.png (283825 bytes)
+=== tune-crouchpeek (tune:movement:crouchPeek) ===
+backend '': exit code 0
+captured tune-crouchpeek.png (249032 bytes)
+=== tune-antiaim (tune:movement:antiAim) ===
+backend '': exit code 0
+captured tune-antiaim.png (251015 bytes)
+=== tune-weaponpullout (tune:utility:weaponPullout) ===
+backend '': exit code 0
+captured tune-weaponpullout.png (276254 bytes)
+=== tune-fastheal (tune:utility:fastHeal) ===
+backend '': exit code 0
+captured tune-fastheal.png (250329 bytes)
+=== tune-pickup (tune:utility:pickup) ===
+backend '': exit code 0
+captured tune-pickup.png (258421 bytes)
+=== tune-owncombo (tune:utility:ownCombo) ===
+backend '': exit code 0
+captured tune-owncombo.png (279103 bytes)
+=== utility-combo (utility-combo) ===
+backend '': exit code 0
+captured utility-combo.png (463409 bytes)
 === tune-picker (tune-picker) ===
 backend '': exit code 0
-captured tune-picker.png (299386 bytes)
-=== search (search:reset) ===
+captured tune-picker.png (289356 bytes)
+=== tune-after (tune-after) ===
 backend '': exit code 0
-captured search.png (434153 bytes)
+captured tune-after.png (285255 bytes)
+=== search-combo (search:combo) ===
+backend '': exit code 0
+captured search-combo.png (431425 bytes)
+=== search-edit (search:edit) ===
+backend '': exit code 0
+captured search-edit.png (450772 bytes)
 === running (running:editing) ===
 backend '': exit code 0
-captured running.png (426624 bytes)
+captured running.png (428849 bytes)
 === wild (bgwild) ===
 backend '': exit code 0
-captured wild.png (484149 bytes)
+captured wild.png (487388 bytes)
 === bgfade (bgfade) ===
 backend '': exit code 0
-captured bgfade.png (315847 bytes)
+captured bgfade.png (319269 bytes)
 === bgplain (bgplain) ===
 backend '': exit code 0
-captured bgplain.png (270946 bytes)
+captured bgplain.png (273924 bytes)
 === cursor-light (light:0.30:0.34:1.0:0.75) ===
 backend '': exit code 0
-captured cursor-light.png (453030 bytes)
+captured cursor-light.png (455022 bytes)
 === installer-welcome (installer) ===
 backend '': exit code 0
-captured installer-welcome.png (319063 bytes)
+captured installer-welcome.png (320492 bytes)
 === installer-progress (installer:progress:0.64) ===
 backend '': exit code 0
-captured installer-progress.png (290253 bytes)
+captured installer-progress.png (289884 bytes)
 === installer-done (installer:done) ===
 backend '': exit code 0
-captured installer-done.png (313515 bytes)
+captured installer-done.png (312933 bytes)
 silent install exit code: 0
-captured installed.png (479651 bytes)
+captured installed.png (429721 bytes)

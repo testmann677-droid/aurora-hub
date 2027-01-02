@@ -1,6 +1,8 @@
 # Aurora Hub 1.2
 
-**Aurora Hub 1.2** is a desktop macro menu for Windows 10/11, built with C++20 and Qt 6.7+ (Qt Quick / QML, Basic style). It has one **Hub** layout: **Client mode is removed**, and the tab pills at the top open **Editing, Building, Movement, Utility and Aim**, plus Keybinds. Drag edit and Pickup run as real macros on the **1.1.0 macro engine**: a global Win32 keyboard and mouse hook watches the activation and toggle keys and `SendInput` sends the keys from your Fortnite keybinds while Aurora Hub is in the background. Every surface above the backdrop uses the same **Glass frost** setting — top shelf, tabs, rows, tune sheet, Fortnite keybind list and popups. **Keyforge** is the 3D keyboard on the Keybinds tab; clicking a key opens the key inspector to see, record, change or remove its macro and Fortnite binds. The app starts with every macro off and every bind and key unbound. The ground is a dark topographic backdrop that lights up under the pointer. The auto updater checks for a newer GitHub release after start and every 6 hours; when one exists, a red notice in the bottom-right corner offers **Download now** (downloads and installs in place) or **Later**.
+**Aurora Hub 1.2** is a desktop macro menu for Windows 10/11, built with C++20 and Qt 6.7+ (Qt Quick / QML, Basic style; Windows CI builds with Qt 6.8.3). It has one **Hub** layout: **Client mode is removed**. The top pills open **Editing, Building, Movement, Utility, Aim and Keybinds**. The Aim tab is intentionally blank. Every surface uses **strictly black, grey and white** with Inter typography; there is no colour outside the neutral palette.
+
+All macro rows are backed by an event-driven Win32 macro engine. A global low-level keyboard and mouse hook watches activation and toggle keys while Aurora Hub is in the background, and `SendInput` sends the keys from your Fortnite binds. `F8` starts or pauses macros and `F12` stops them. Every surface above the backdrop shares the **Glass frost** setting; at 0 % all tabs, settings and other glass surfaces are fully transparent (no blur, fill, rim or shadow). The Keybinds tab has a clean flat keyboard view in 60 %, 75 % and 100 % layouts and a **Fortnite binds** view with two slots per bind. The app starts with every macro off and every bind and key unbound. The auto updater checks GitHub after start and every 6 hours; a neutral notice in the bottom-right offers **Download now** or **Later**.
 
 ## Requirements
 
@@ -13,7 +15,7 @@
 
 Qt modules used: Core, Gui, Qml, Quick, QuickControls2 (Basic style), QuickEffects through the QML module `QtQuick.Effects` (ships with Qt Quick), Network (update check and download), and ShaderTools (build-time only, compiles the two shaders). Win32 libraries: `user32` (global hooks and `SendInput`), `gdi32`, `dwmapi`, `ole32`, `shell32`.
 
-Not used: Electron, Tauri, WebView2, ImGui, egui, WPF, WinUI, Avalonia, Slint, Qt Widgets, Qt 5, qmake, Python, Node.
+Not used: Electron, Tauri, WebView2, ImGui, egui, WPF, WinUI, Avalonia, Slint, Qt Widgets, Qt 5, qmake.
 
 ## Build on Windows
 
@@ -21,6 +23,8 @@ The GitHub workflow builds with CMake, Ninja and the MSVC developer environment.
 
 ```powershell
 pwsh -File scripts\fetch-fonts.ps1
+python -m pip install pillow            # only needed to regenerate app icons
+python scripts\gen-icons.py
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:\Qt\6.8.3\msvc2022_64
 cmake --build build
 ```
@@ -62,7 +66,7 @@ AuroraHub-Setup.exe = [ aurora_setup_stub.exe ][ payload.zip ][ "AURHSET1" ][ ui
 
 `-StageOnly` only stages the payload folder. `-SkipZipTest` skips the zip content check.
 
-When `AuroraHub-Setup.exe` runs, the stub reads the appended zip, extracts it to a temporary folder, and starts `aurora_hub.exe --setup --payload "<tmp>\app"`, forwarding its own arguments. The installer UI (`qml/Installer.qml`, same glass style) shows Install location (default `%LOCALAPPDATA%\Programs\Aurora Hub`), an optional desktop shortcut (a Start menu shortcut is always added), an optional "Start Aurora Hub after setup" switch, a settings choice (Keep my settings or Clear settings for an update), a progress step that counts smoothly and a done step. The setup window background animates its topography.
+When `AuroraHub-Setup.exe` runs, the stub reads the appended zip, extracts it to a temporary folder, and starts `aurora_hub.exe --setup --payload "<tmp>\app"`, forwarding its own arguments. The installer UI (`qml/Installer.qml`, same neutral glass style) shows Install location (default `%LOCALAPPDATA%\Programs\Aurora Hub`), an optional desktop shortcut (a Start menu shortcut is always added), an optional "Start Aurora Hub after setup" switch, a settings choice (Keep my settings or Clear settings for an update), a progress step that counts smoothly and a done step.
 
 The same installer UI can be opened directly from a build or an extracted payload:
 
@@ -104,70 +108,86 @@ README.md                 This file
 app.rc.in                 Windows icon resource for aurora_hub.exe
 scripts/deploy.bat        windeployqt deployment helper
 scripts/fetch-fonts.ps1   Downloads Inter 4.1 TTF files into assets/fonts
+scripts/gen-icons.py      Generates app-64.png, app-32.png and app.ico from app-256.png
 scripts/make-setup.ps1    Stages the payload and builds dist/AuroraHub-Setup.exe
 src/
   main.cpp                App setup, fonts, window chrome, setup/silent modes, capture hook
   appcontroller.h/.cpp    JSON config + window controls exposed to QML as "App"
   installercontroller.h/.cpp  Installer backend exposed to QML as "Setup"
   updater.h/.cpp          GitHub release check, download and silent install exposed to QML as "Updater"
-  macroengine.h/.cpp      Global Win32 keyboard/mouse hook, macro state machine and SendInput, exposed to QML as "Macros"
+  macroengine.h/.cpp      Event-driven macro engine: global Win32 hooks, macro state, SendInput, test hooks
+  macros_selftest.h/.cpp  Automated Windows macro self-test (--macro-selftest)
   setup/stub.cpp          Win32 setup launcher (aurora_setup_stub.exe)
   win32window.h/.cpp      DWM dark mode, rounded corners + region, frame margins
 qml/
-  Main.qml                Window frame, state, persistence, Hub layout, sheets, shortcuts
-  Theme.qml               Singleton: neutral colors, weights, font family, Light sweeps switch, motion speed, Glass frost
+  Main.qml                Window frame, state, persistence, Hub layout, sheets, shortcuts, QA states
+  Theme.qml               Singleton: neutral colors, weights, Inter, frost, sweeps, motion speed
   IconData.js             Lucide icon geometry (24x24, stroke only)
-  MacroData.js            Tabs, rows, keys, tune extras, search index
-  KeybindsData.js         Fortnite keybind groups, empty defaults, key-name helpers and side-mouse capture
-  KeyLayout.js            Keyboard geometry for 60%, 75% and 100% layouts
-  Glyph.qml               Vector icon drawn with QtQuick.Shapes (crisp curve renderer + 4x samples)
+  MacroData.js            Tabs, rows, combo entry, search index
+  KeybindsData.js         Fortnite keybind groups (incl. Shoot and Rotate Building), empty defaults, key helpers
+  KeyLayout.js            Clean flat key layouts for 60%, 75% and 100%
+  Glyph.qml               Vector icon drawn with QtQuick.Shapes
   Backdrop.qml            Animated backdrop host (uniform bindings)
-  shaders/aurora.frag     Tame, Wild, Fade, Waves and Plain grounds; neutral lines, clean round cursor light pool
-  shaders/glass.frag      Liquid glass body, light/dark patches, rim, gloss, sword sweep
-  GlassPanel.qml          Frosted glass surface: blur, liquid fill, patches, sweep, rim
-  ToggleSwitch.qml        Pill switch (no springs, no hairlines)
+  shaders/aurora.frag     Tame, Wild, Fade, Waves and Plain grounds; neutral lines, pointer light pool
+  shaders/glass.frag      Neutral glass body, patches, rim, gloss, sweep
+  GlassPanel.qml          Glass surface; fully transparent at frost 0, frosted above 0
+  ToggleSwitch.qml        Pill switch
   PillButton.qml          Primary / secondary glass button
-  TopBar.qml              Frosted glass shelf: brand chip, tab pills, search, window controls
+  TopBar.qml              Glass shelf: brand chip, tab pills, search, window controls
   BrandMenu.qml           Overview, Settings, Check for updates, Quit
-  UpdateBanner.qml        Red bottom-right update notice with Download now and Later
-  CaptureOverlay.qml      Key capture overlay for key slots and macro key chips (keys, wheel and M4/M5 side buttons)
-  MacroRow.qml            One frosted macro row (icon, title, description, key, switch)
-  MacroListPage.qml       Editing, Building, Movement, Utility list pages
-  AimRadar.qml            Canvas radar with flick particles and sweep
-  AimPage.qml             Aim tab: radar card, status, actions, rows, curve links
-  KeysPage.qml            Keyforge tab: 3D colored keyboard with key inspector, mouse strip, and Fortnite keybinds list
-  OverviewBoard.qml       Overview board: active modules ring, tab tiles, Aim card, dock
-  ColorPicker.qml         Custom topography colour picker
+  UpdateBanner.qml        Neutral bottom-right update notice with Download now and Later
+  CaptureOverlay.qml      Key capture overlay and multi-key sequence recorder for Own combos
+  MacroRow.qml            One glass macro row (icon, title, description, key badge, switch)
+  MacroListPage.qml       Editing, Building, Movement, Utility pages; Utility has combo sub-tabs and +
+  AimPage.qml             Blank Aim tab
+  KeysPage.qml            Keybinds: Keyboard and Fortnite binds views, clean keyboard vs. list, key inspector
+  OverviewBoard.qml       Overview board: active modules ring, four tab tiles, dock
+  ColorPicker.qml         Neutral grey brightness pad and neutral swatches
   BackgroundPreview.qml   Live preview thumbnails for Tame, Wild, Fade, Waves and Plain
-  TuneSlider.qml          Dial slider with animated value readout
-  MiniSlider.qml          Small settings dial slider with animated value
-  TuneSheet.qml           Per-macro tune sheet (Drag edit and Pickup controls, timeline, key chooser, timing, tiles, extras, Movement Speed)
+  TuneSlider.qml          Tick-ruler slider with smooth rolling number readout
+  MiniSlider.qml          Small settings track slider
+  TuneSheet.qml           Per-macro tune sheet: keys, timeline, slot chooser, delays, styles, combos
   SettingsSheet.qml       Settings sheet (background, glass, cursor light, motion, Glass frost)
   Installer.qml           Installer window: welcome, copying, done
   Toast.qml               Small confirmation pill
 assets/
   fonts/                  Inter TTF files (fetched with scripts/fetch-fonts.ps1)
-  icons/                  App icon (app.svg, app.ico, app-256/64/32.png)
-shots-windows/            Windows screenshots captured by the workflow
+  icons/                  Restored glossy white/grey/black infinity icon (app.svg, app.ico, app-256/64/32.png)
 .github/workflows/
-  windows-screenshots.yml GitHub Actions: build on Windows, capture UI screenshots, build the setup exe
+  windows-screenshots.yml GitHub Actions: build on Windows, macro self-test, memory check, screenshots, setup exe
 ```
 
 ## What is in the interface
 
-- **Top shelf** — frosted glass bar with the app icon and brand chip (`Aurora Hub` with menu), tab pills with an animated active pill (Editing, Building, Movement, Utility, Aim) plus Keybinds, search lens that expands into a glass search field with live results, minimize and close.
-- **Hub layout** — one layout only: tabs at the top, one column of frosted macro rows. Aim and Keybinds each replace the list with a focused layout. Pages stay loaded so tab switches only fade the new page.
-- **Editing, Building, Movement, Utility** — the macro rows, descriptions, keys and switches. All modules start off and every macro key starts unset. Drag edit and Pickup run on the 1.1.0 macro engine; the other rows keep their rows and tune controls. Click a row to open its tune sheet; flip the switch to change the count.
-- **Aim** — radar card, "No reliable pattern in 317 flicks. Your aim looks even.", Add a round, Compare with and without, Dynamic sensitivity and Keep learning rows, Copy curve / Paste curve / Start over, and the two captions.
-- **Keyforge** — two views, picked at the top: **Keyforge** is a 3D tilted colored keyboard deck (graphite and indigo with lavender keycaps, mint macro keys, lavender Fortnite keys and gold both-binds) with a 60%, 75% or 100% layout switch and a mouse strip (LMB, RMB, MMB, M4, M5, Wheel Up, Wheel Down). Click a key to open the key inspector, which shows the macro and Fortnite binds on that key and lets you record, change or remove them. **Fortnite binds** is the frosted list the macros use, grouped as Building, Editing, Movement and Weapons. Each bind has two slots. Click a slot and press a key, mouse button (including M4 and M5 side buttons) or wheel step to bind it; the X on the row clears both slots. Everything starts unbound.
-- **Overview** — a board with an Active modules ring and Run macros, tab tiles for Editing, Building, Movement, Utility, an Aim card with mini radar and Calibrate / Compare, and a dock with brand, status, search and board toggle.
-- **Drag edit macro** — uses your Fortnite keybinds: Building Edit, Select Building Edit, and the Shotgun, Pickaxe and Sprint binds when an edit style is on. Nothing is bound at first; set the activation and toggle keys from the row, the Tune sheet or the Keyforge key inspector. Hold the activation key and the macro taps the edit key, waits the Delay (0–100 ms), then holds the select edit key until you let go. **Edit styles** adds three boxes (Shotgun, Pickaxe, Sprint) and an **Equip before / after** choice with its own Style delay (0–100 ms). When styles equip **after**, the timeline sends the edit key, Delay, select edit hold, Style delay, then the style keys. Click a bound key chip in the Timeline to open an animated key chooser when that Fortnite bind has two keys set; if only one key is set, the macro uses it with no menu. The chooser has no remove button; change or clear keys in Fortnite binds or Keyforge.
-- **Pickup macro** — spams your Fortnite Interact key. Choose Hold (default) or Toggle, set the activation and toggle keys, click the Interact chip to choose between its two binds, and set Delay between presses (0–100 ms; 0 spams with no gap). The Timeline shows the repeating interact key.
-- **Tune sheet** — Drag edit and Pickup show their own controls as above; other modules keep Select tiles, Wait between presses, How long, Extras (Reset tiles first, Equip pickaxe, Shoot after), live total in ms, and Movement Speed (50–200 %). Sliders are dial controls with a knob, tick marks and a smoothly counted value. Clicking inside the sheet never closes it; only the left scrim (and the back button) closes it.
-- **Settings** — five backgrounds with live previews (Tame, Wild, Fade, Waves, Plain), Topography colour (Silver, White, Mint, Sand, Rose, Amber or Custom, warm hues only), Light sweeps switch, Cursor light switch, Cursor strength, Motion speed and **Glass frost** (0–100 %, 65 % by default). Glass frost applies the same frosted blur to every surface above the backdrop: top shelf, tabs, rows, sheets, popups and the Fortnite keybind list.
-- **Automatic updates** — the app checks GitHub after start and every 6 hours. When a newer release with an Aurora Hub setup package exists, a red card appears in the bottom-right corner: **Update detected**, **Download now** or **Later**. Download now saves the package, runs the setup silently in the current install folder and restarts the app. The brand menu also has Check for updates.
-- **Installer** — matching glass window with Install location, shortcut and launch options, the Keep my settings / Clear settings choice, an animated progress step and a done step.
-- **Persistence** — background, topography colour, cursor light, light sweeps, motion speed, Glass frost, per-row Tune speeds, switches, running state, current tab, window size, keyboard layout, Fortnite keybinds and macro settings (activation keys, toggle keys, delays, edit styles) are saved to `config.json` in `QStandardPaths::AppDataLocation` (`%APPDATA%\Aurora Labs\Aurora Hub\config.json`).
+- **Top shelf** — glass bar with the restored app icon and brand chip (`Aurora Hub` with menu), tab pills (Editing, Building, Movement, Utility, Aim, Keybinds), search, minimize and close.
+- **Macro rows** — each row has an icon, name, short description, activation key badge where applicable, and a switch. Click a row to open its tune sheet. Every macro starts off and unbound.
+- **Keybinds** — the header reads **Keyboard** or **Fortnite binds** in clean large type. The right-side view pill switches between them with comfortable top spacing. **Keyboard** shows a clean flat top-down board with 60 %, 75 % and 100 % layout choices; bound keys are highlighted in neutral white/grey and macro keys are outlined. Clicking a key opens the smooth key inspector, listing the Fortnite binds and macro activation/toggle keys on that key with capture and clear controls. **Fortnite binds** groups Building, Editing, Movement and Weapons in neutral rows with no coloured marker lines and neutral key chips. Each bind has two slots; click a slot and press a key, mouse button (including M4 and M5) or wheel step to bind it, or click X to clear. Binds include **Shoot** and **Rotate Building**.
+- **Editing macros**
+  - **Drag edit** — hold the activation key. It can equip one exclusive style (Shotgun, Pickaxe or Sprint) before or after the edit, with its own delay. Before: style tap, style delay, Building Edit, Delay, hold Select Building Edit until release. After: Building Edit, Delay, hold Select Building Edit, then on release wait style delay and tap the style. A second press of the style choice clears it.
+  - **Single edit** — each activation press taps Building Edit, waits Delay, then taps Select Building Edit once.
+  - **Rapid edit** — repeats the single-edit chain while the activation key is held, with a second delay after each chain.
+  - **Simple edit** — spams Building Edit while the activation key is held, with one delay between presses.
+- **Building macros**
+  - **Instant build** — toggle only. While enabled and running it holds Place Building. It prefers a keyboard slot; if Place Building is only a mouse button, the tune sheet shows: "Please add a secondary place building keybind that isn't a mouse button." Adding a keyboard bind makes it the default.
+  - **Prefire** — activation press taps Shoot, waits Delay, taps Wall, then taps Place Building once.
+  - **Wall retake** — activation arms it. On Shoot held/pressed it holds Place Building while Shoot passes through; when Shoot is released it taps Wall and releases Place Building. No delays.
+- **Movement macros**
+  - **Click sprint** — toggle only. After a Shoot press it taps Sprint after Delay.
+  - **Zenn mantle** — two modes. **Stair**: activation starts tapping Stair, tapping Rotate Building once, holding Place Building and spamming Jump; press activation again to stop. **Wall / Floor**: activation holds Place Building, loops Wall/Floor with the Wall / Floor delay, and spams Jump in parallel with the Spacebar delay. Two timelines and two delays are shown.
+  - **Crouch peek** — toggle only. On Shoot press it taps Crouch, waits Delay, then holds Shoot down until you release it. Both Shoot events are suppressed and re-sent after Crouch.
+  - **Anti aim** — activation toggles Crouch spam on/off while the macro is enabled and running; the macro switch or toggle key still disables it. Delay between crouches.
+- **Utility macros**
+  - **Weapon pullout** — toggle only. On Building Edit press it equips one exclusive choice of Shotgun, Pickaxe or Sprint, before or after the edit, with Delay between the two. Clicking the active choice clears it.
+  - **Fast heal** — activation press taps Util, waits Delay, then taps Shoot.
+  - **Pickup** — spams Interact with Delay while the activation key is held (Hold) or after activation press (Toggle).
+  - **Own combo** — multiple custom combos live as **sub-tabs in the Utility tab** with a **+** tab. Each combo has a name, toggle key, activation key, its own enabled switch, a recorded sequence, and a per-key delay (0–100 ms). You can record or re-record the sequence, edit delays, rename and delete. The capture overlay records keys, mouse buttons and wheel steps in order; Enter finishes, Backspace removes the last key, Esc cancels.
+- **Aim** — intentionally blank; no controls or content.
+- **Tune sheet** — each macro shows its toggle key, activation key (except toggle-only macros), timeline at the top, controls and 0–100 ms sliders. Clicking a timeline bind chip opens the smooth animated in/out slot chooser popup. Delays roll smoothly with the restored tick-ruler slider. Toggle and activation keys are recordable from the sheet or the key inspector.
+- **Overview** — active modules ring with Run macros, a 2×2 tile grid for Editing, Building, Movement and Utility, and a dock with brand, status, search and board toggle.
+- **Settings** — five backgrounds with live previews (Tame, Wild, Fade, Waves, Plain), neutral topography swatches and a neutral grey picker, Light sweeps, Cursor light, Cursor strength, Motion speed and **Glass frost** (0–100 %, 65 % default). At 0 % all glass surfaces are fully transparent; the content stays, but blur, fill, rim and shadow are hidden.
+- **Automatic updates** — the app checks GitHub after start and every 6 hours. When a newer release with a setup package exists, a neutral notice in the bottom-right offers **Download now** or **Later**. Download now installs silently into the current install folder and restarts. Check for updates is also in the brand menu.
+- **Installer** — matching neutral glass window with Install location, shortcut and launch options, Keep my settings / Clear settings, a smooth progress step and a done step.
+- **Persistence** — background, topography colour, cursor light, light sweeps, motion speed, Glass frost, switches, running state, current tab, window size, keyboard layout, Fortnite keybinds, macro settings (keys, delays, styles, modes) and custom combos are saved to `config.json` in `QStandardPaths::AppDataLocation` (`%APPDATA%\Aurora Labs\Aurora Hub\config.json`).
 
 ### Shortcuts
 
@@ -178,9 +198,21 @@ shots-windows/            Windows screenshots captured by the workflow
 | `Ctrl+K` | Open search |
 | `Esc` | Close the open sheet, search, overview, key inspector or capture overlay |
 
-## Screenshots
+## Performance
 
-Screenshots from the Windows CI run for version 1.2.0 are in [`screenshots/aurora-hub-1.2.0/`](screenshots/aurora-hub-1.2.0/) with the capture log [`run.log`](screenshots/aurora-hub-1.2.0/run.log). The release [`aurora-hub-v1.2.0-screenshots-2027-01-02-0022`](https://github.com/testmann677-droid/aurora-hub/releases/tag/aurora-hub-v1.2.0-screenshots-2027-01-02-0022) also carries `aurora-hub-screenshots-windows.zip`.
+The macro engine is event-driven: the worker thread blocks on a condition variable and wakes on input events or the next scheduled delay instead of polling every few milliseconds. Held keys and latched macros are released immediately on pause, disable or stop. There are no per-macro timers or polling loops. The Windows CI workflow records the app's working set and CPU usage in `shots/memory.log` alongside the automated macro self-test.
+
+## Windows CI self-test and screenshots
+
+The GitHub Actions workflow builds the Release app and setup stub, deploys Qt, runs:
+
+```powershell
+Start-Process -FilePath build\aurora_hub.exe -ArgumentList @('--macro-selftest', '--selftest-log', 'shots\macro-selftest.log') -Wait -PassThru
+```
+
+The self-test drives the engine in test mode (no hooks, recorded actions) through every macro and key path: toggles and F8/F12, Drag edit before/after style, Single edit, Rapid edit, Simple edit, Instant build hold/release, Prefire, Wall retake (including Shoot already held), Click sprint, Crouch peek suppression, Anti aim latch/stop, Zenn mantle Stair and Wall/Floor parallel timelines, Weapon pullout before/after, Fast heal, Pickup hold/toggle, multiple Own combos, capture mode, pause/disable release and key parsing. The log is uploaded with the screenshots.
+
+The workflow then captures screenshots of every tab and menu state using `AURORA_QA_MODE` — all tabs, keyboard 60/75/100, key inspector, Fortnite binds, each macro's tune sheet, slot chooser, Instant build warning, Zenn modes, Own combo editor, Utility combo sub-tab, overview, settings, search, update notice, frost 0 transparency, running state, installer steps and the installed app — and measures RAM/CPU. Each Windows CI run uploads its screenshots, `macro-selftest.log`, `memory.log` and `run.log` as the `aurora-hub-screenshots-windows` artifact; the latest run is on the repository's Actions page. The refreshed captures are also kept in [`screenshots/aurora-hub-1.2.0/`](screenshots/aurora-hub-1.2.0/) with the capture log [`run.log`](screenshots/aurora-hub-1.2.0/run.log).
 
 ## Background and glass shaders
 
@@ -193,16 +225,16 @@ Two GLSL fragment shaders are compiled to `.qsb` by `qt_add_shaders` and loaded 
 - **Fade** — black, dark grey, lighter dark grey and grey patches that slowly drift and blend.
 - **Waves** — flowing ridges from black to light grey that slowly move.
 - **Plain** — near-black ground with a soft vertical falloff.
-- **Cursor light** — the pointer only lights the ground: a soft pool lifts the ground brightness and makes the contour lines near it glow. The topography does not bend, swirl or ripple. The topography colour tints the lines and the light. Both can be switched in Settings.
-- **Motion speed** — Settings → Appearance has a Motion speed slider (0.25× to 3×) that sets how fast the background drifts.
+- **Cursor light** — the pointer only lights the ground: a soft pool lifts the ground brightness and makes the contour lines near it glow. The topography does not bend, swirl or ripple. Topography colour is restricted to neutral greys/whites. Both can be switched in Settings.
+- **Motion speed** — Settings has a Motion speed slider (0.25× to 3×) that sets how fast the background drifts.
 
-`qml/shaders/glass.frag` draws the liquid glass for `GlassPanel`: a four-band fill, three slowly drifting patches (one lighter, two darker), a 1 px edge rim, a top gloss and a diagonal sword-like light sweep with a narrow bright core. The **Light sweeps** switch in Settings turns the sweep on or off for all panels.
+`qml/shaders/glass.frag` draws the glass body for `GlassPanel` when Glass frost is above 0: a neutral fill, subtle drifting patches, a 1 px edge rim, a top gloss and a diagonal light sweep. The **Light sweeps** switch turns the sweep on or off for all panels. When **Glass frost is 0 %**, GlassPanel hides its blur capture, shader, rim and shadow completely, leaving only content over the backdrop.
 
 ## Notes for review and development
 
 - `App` (C++ `AppController`) exposes `loadConfig()`, `saveConfig(map)`, `minimizeWindow()`, `closeWindow()`, `startSystemMove()`, `startSystemResize()`, `quit()`, `configPath` and `version` to QML.
-- `Updater` (C++ `Updater`) exposes `currentVersion`, `latestVersion`, `available`, `status`, `progress`, `message`, `releaseUrl`, `checkForUpdates()`, `downloadAndInstall()`, `dismiss()` and the QA helper `showPreview(version)`. It reads `https://api.github.com/repos/<owner>/<repo>/releases/latest` from `testmann677-droid/AuroraHub` then `testmann677-droid/aurora-hub` (override with the `AURORA_UPDATE_REPO` environment variable), accepts only releases with an `AuroraHub-Setup` / `aurora-hub-setup` asset, and runs the installer with `--silent --dir <app dir>`. On Windows the installer replaces the app after the old process exits; on other platforms it reports that automatic install is Windows-only.
-- `Macros` (C++ `MacroEngine`) exposes `apply(config)` and `stopAll()`. It owns the global low-level keyboard and mouse hooks, ignores injected input, suppresses the macro activation and toggle keys, and sends keys with `SendInput`; `M4` and `M5` side buttons, mouse buttons and wheel steps are supported for both binds and macro keys. On other platforms it is a no-op so the QML can be reviewed on Linux.
+- `Updater` (C++ `Updater`) exposes `currentVersion`, `latestVersion`, `available`, `status`, `progress`, `message`, `releaseUrl`, `checkForUpdates()`, `downloadAndInstall()`, `dismiss()` and the QA helper `showPreview(version)`. It checks `testmann677-droid/aurora-hub` releases with a setup asset, and runs the installer with `--silent --dir <app dir>`. On Windows the installer replaces the app after the old process exits; on other platforms it reports that automatic install is Windows-only.
+- `Macros` (C++ `MacroEngine`) exposes `apply(config)`, `stopAll()` and `setCapturing(bool)` to QML. It owns the global low-level keyboard and mouse hooks, ignores injected input, suppresses macro activation/toggle keys, and sends keys with `SendInput`. `M4`, `M5`, mouse buttons and wheel steps are supported for binds, macro keys and combo steps. On non-Windows platforms hooks are no-ops and test mode still runs for local checks. Test-only methods (`setTestMode`, `simulateKey`, `takeTestActions`, `clearTestActions`, `macroEnabled`) let the Windows CI self-test exercise the same event path without hooks or a game.
 - `Setup` (C++ `InstallerController`) exposes `payloadDir`, `defaultTargetDir()`, `payloadBytes`, `windows`, `busy`, `hasExistingConfig()`, `humanBytes()`, `dirIsWritable()`, `freeBytes()`, `install()` (with a keep-settings flag), `clearSettings()`, `cancel()`, `launchApp()`, `openFolder()`, `quitApp()` and `runSilent()`. On Windows it creates shortcuts through `IShellLink` (`ole32`, `shell32`).
-- `src/win32window.cpp` uses `DwmSetWindowAttribute` for dark mode (20) and rounded corner preference (33), `DwmExtendFrameIntoClientArea`, and — because DWM does not round per-pixel-alpha windows — `SetWindowRgn(CreateRoundRectRgn)` with radius `16 × dpr` (removed when maximized). The window has no outer margin or drop shadow: the app floats alone with slight rounded edges. Guarded by `#ifdef Q_OS_WIN`; other platforms get a no-op, so the QML can be built for UI review on Linux.
-- Review helpers read two environment variables: `AURORA_QA_MODE` puts the interface into a named state (for example `tab:aim`, `tab:keys`, `overview`, `settings`, `settings-color`, `about`, `tune:editing:dragEdit`, `tune:movement:clickSprint`, `tune-picker`, `tune-after`, `keyforge-demo`, `fortnite`, `update`, `frost:tab:editing`, `search:reset`, `bgwild`, `bgtame`, `bgfade`, `bgplain`, `running:editing`, `light:0.30:0.34:1.0:0.75`, `nosheen:<state>`), and `AURORA_SHOT=<png>` with `AURORA_SHOT_DELAY=<ms>` grabs the window and exits. `--setup --payload <dir>` switches to the installer window, which accepts the same variables with `installer`, `installer:progress:0.64` and `installer:done`. QA runs start from defaults and never read or write `config.json`.
+- `src/win32window.cpp` uses `DwmSetWindowAttribute` for dark mode (20) and rounded corner preference (33), `DwmExtendFrameIntoClientArea`, and `SetWindowRgn(CreateRoundRectRgn)` with radius `16 × dpr`. Guarded by `#ifdef Q_OS_WIN`; other platforms get a no-op.
+- Review helpers read three environment variables: `AURORA_QA_MODE` puts the interface into a named state, and `AURORA_SHOT=<png>` with `AURORA_SHOT_DELAY=<ms>` grabs the window and exits. Valid `AURORA_QA_MODE` values are `tab:<editing|building|movement|utility|aim|keys>` (Keyboard layouts are `tab:keys:60`, `tab:keys:75`, `tab:keys:100`), `keyboard-inspector`, `fortnite`, `overview`, `settings`, `settings-color`, `about`, `brand`, `update`, `tune:<tab>:<row>` (for example `tune:editing:dragEdit`, `tune:editing:singleEdit`, `tune:editing:doubleEdit`, `tune:editing:simpleEdit`, `tune:building:instantBuild`, `tune:building:prefire`, `tune:building:wallRetake`, `tune:movement:clickSprint`, `tune:movement:zennMantle`, `tune:movement:crouchPeek`, `tune:movement:antiAim`, `tune:utility:weaponPullout`, `tune:utility:fastHeal`, `tune:utility:pickup`, `tune:utility:ownCombo`), `tune-picker`, `tune-after`, `tune-instant-warn`, `tune-instant-ready`, `tune-zenn-wallfloor`, `tune-combo`, `utility-combo`, `search:<text>` (for example `search:edit`, `search:combo`), `bgwild`/`bgvivid`, `bgtame`, `bgfade`, `bgwaves`, `bgplain`, `running:<tab>`, and `light:<x>:<y>:<strength>:<energy>` (for example `light:0.30:0.34:1.0:0.75`). Any state can be prefixed with `frost:`, `frost0:` (Glass frost 100 % or 0 %) or `nosheen:`. `--setup --payload <dir>` switches to the installer window, which accepts the same variables with `installer`, `installer:progress:0.64` and `installer:done`. QA runs start from clean defaults and never read or write `config.json`.

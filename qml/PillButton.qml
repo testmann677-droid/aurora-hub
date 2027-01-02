@@ -2,7 +2,8 @@ import QtQuick
 import AuroraHub
 import QtQuick.Effects
 
-// Glossy pill button. Primary is a bright frosted capsule; secondary is quiet glass.
+// Pill button. Primary is a neutral silver-white capsule; secondary is quiet dark glass.
+// Hover only changes the color quickly: no glint, no press scale, no gloss hairline.
 Item {
     id: root
 
@@ -18,17 +19,21 @@ Item {
     width: implicitWidth
     height: implicitHeight
 
-    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+    HoverHandler {
+        id: hover
+        cursorShape: Qt.PointingHandCursor
+    }
 
-    // Soft glow beneath the primary capsule.
+    // Soft neutral glow beneath the primary capsule.
     Rectangle {
         id: glowSrc
         anchors.fill: bg
         radius: bg.radius
         color: Theme.accent
-        opacity: root.primary ? (hover.hovered ? 0.50 : 0.36) : 0.0
+        opacity: root.primary ? (hover.hovered ? 0.30 : 0.18) : 0.0
         visible: false
         layer.enabled: root.primary
+        Behavior on opacity { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
     }
     MultiEffect {
         source: glowSrc
@@ -38,7 +43,7 @@ Item {
         blur: 0.8
         blurMax: 22
         autoPaddingEnabled: true
-        saturation: 0.2
+        saturation: 0.0
     }
 
     Rectangle {
@@ -48,16 +53,19 @@ Item {
         antialiasing: true
         gradient: root.primary ? primaryGradient : secondaryGradient
         border.width: 1
-        border.color: root.primary ? "#78FFFFFF"
-                     : (root.selected ? "#70CDB9FF" : (hover.hovered ? "#33FFFFFF" : "#22FFFFFF"))
-        Behavior on border.color { ColorAnimation { duration: 140 } }
+        border.color: root.primary ? "#A6FFFFFF"
+                     : (root.selected ? Theme.alpha(Theme.accent, 0.62)
+                        : (hover.hovered ? "#38FFFFFF" : "#22FFFFFF"))
+        Behavior on border.color { ColorAnimation { duration: 110 } }
     }
+    // Hover wash.
     Rectangle {
         anchors.fill: bg
         radius: bg.radius
+        antialiasing: true
         color: "#FFFFFF"
-        opacity: hover.hovered ? (root.primary ? 0.14 : 0.045) : 0.0
-        Behavior on opacity { NumberAnimation { duration: 140 } }
+        opacity: hover.hovered ? (root.primary ? 0.16 : 0.05) : 0.0
+        Behavior on opacity { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
     }
 
     Row {
@@ -79,7 +87,7 @@ Item {
         }
         Text {
             text: root.text
-            color: root.primary ? "#17131F" : Theme.ink
+            color: root.primary ? Theme.accentInk : Theme.ink
             font.family: Theme.font
             font.pixelSize: root.compact ? 13 : 14
             font.weight: root.primary ? Theme.wSemiBold : Theme.wMedium
@@ -90,18 +98,13 @@ Item {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
         onClicked: root.clicked()
-        onPressed: root.scale = 0.972
-        onReleased: root.scale = 1.0
-        onCanceled: root.scale = 1.0
     }
-    scale: 1.0
-    Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
 
     Gradient {
         id: primaryGradient
-        GradientStop { position: 0.0; color: "#FBF8FF" }
-        GradientStop { position: 0.55; color: "#F0E8FF" }
-        GradientStop { position: 1.0; color: "#D9C9FB" }
+        GradientStop { position: 0.0; color: "#F7F7F7" }
+        GradientStop { position: 0.5; color: "#E8E8E8" }
+        GradientStop { position: 1.0; color: "#D8D8D8" }
     }
     Gradient {
         id: secondaryGradient

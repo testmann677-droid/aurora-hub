@@ -2,7 +2,8 @@ import QtQuick
 import AuroraHub
 import QtQuick.Window
 
-// Floating glass shelf: brand menu, liquid tab pills, search, window controls.
+// Floating liquid-glass shelf: brand chip, frosted tab pills, search lens + field +
+// results, and window controls. Hub only.
 Item {
     id: root
 
@@ -31,6 +32,14 @@ Item {
 
     height: 84
 
+    // Track sits centered when there is room, otherwise slides left between brand and controls.
+    readonly property real trackX: {
+        var center = (shelf.width - root.trackWidth) / 2
+        var leftLimit = brandButton.x + brandButton.width + 8
+        var rightLimit = rightCluster.x - 8 - root.trackWidth
+        return Math.max(leftLimit, Math.min(rightLimit, center))
+    }
+
     function activeIndex() {
         for (var i = 0; i < root.tabsModel.length; i++) {
             if (root.tabsModel[i].id === root.currentTab)
@@ -45,7 +54,7 @@ Item {
         var acc = 4
         for (var i = 0; i < root.tabsModel.length; i++) {
             tabMetrics.text = root.tabsModel[i].label
-            var w = Math.max(56, Math.round(tabMetrics.width) + 34)
+            var w = Math.max(54, Math.round(tabMetrics.width) + 30)
             widths.push(w)
             xs.push(acc)
             acc += w
@@ -61,7 +70,7 @@ Item {
         if (q === "") {
             for (var i = 0; i < root.searchIndex.length && items.length < 6; i++) {
                 var it = root.searchIndex[i]
-                if (it.kind === "tab" || it.kind === "settings" || it.kind === "about")
+                if (it.kind === "tab" || it.kind === "settings")
                     items.push(it)
             }
             root.panelTitle = "Quick jump"
@@ -97,6 +106,10 @@ Item {
         refresh()
     }
 
+    function openBrandMenu() {
+        root.brandRequested(brandButton)
+    }
+
     onTabsModelChanged: computeTabs()
     Component.onCompleted: computeTabs()
     onSearchOpenChanged: {
@@ -116,7 +129,7 @@ Item {
         id: tabMetrics
         font.family: Theme.font
         font.pixelSize: 13
-        font.weight: Theme.wMedium
+        font.weight: Theme.wSemiBold
         text: "Movement"
     }
 
@@ -128,12 +141,16 @@ Item {
         width: root.width - root.shelfX * 2
         height: root.shelfH
         radius: 22
-        blur: 0.92
+        blur: Theme.frost
         backdrop: root.backdrop
         shadow: true
-        fillTop: "#17FFFFFF"
-        fillBottom: "#09FFFFFF"
-        borderColor: "#26FFFFFF"
+        liquid: true
+        sweep: true
+        hoverSweep: false
+        highlight: true
+        fillTop: "#1EFFFFFF"
+        fillBottom: "#08FFFFFF"
+        borderColor: "#30FFFFFF"
 
         // Native drag anywhere on the shelf that is not a control.
         MouseArea {
@@ -155,35 +172,24 @@ Item {
                 anchors.fill: parent
                 radius: 14
                 color: "#FFFFFF"
-                opacity: brandHover.hovered ? 0.065 : 0.0
-                Behavior on opacity { NumberAnimation { duration: 150 } }
+                opacity: brandHover.hovered ? 0.07 : 0.0
+                Behavior on opacity { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
             }
             Row {
                 id: brandRow
                 anchors.centerIn: parent
                 spacing: 9
 
-                Item {
-                    width: 28
-                    height: 28
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: 9
-                        antialiasing: true
-                        gradient: Gradient {
-                            GradientStop { position: 0.0; color: "#38FFFFFF" }
-                            GradientStop { position: 1.0; color: "#12FFFFFF" }
-                        }
-                        border.width: 1
-                        border.color: "#40FFFFFF"
-                    }
-                    Glyph {
-                        anchors.centerIn: parent
-                        name: "infinity"
-                        size: 19
-                        stroke: 2.0
-                        color: "#FFFFFF"
-                    }
+                Image {
+                    width: 26
+                    height: 26
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: "qrc:/assets/icons/app-256.png"
+                    sourceSize.width: 52
+                    sourceSize.height: 52
+                    smooth: true
+                    mipmap: true
+                    fillMode: Image.PreserveAspectFit
                 }
                 Item {
                     width: brandLabel.implicitWidth
@@ -219,113 +225,126 @@ Item {
         }
 
         // ——— Tab pills ———
-        Rectangle {
-            id: track
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.verticalCenter: parent.verticalCenter
+        Item {
+            id: trackWrap
+            x: root.trackX
+            y: 7
             width: root.trackWidth
             height: 44
-            radius: 22
-            antialiasing: true
-            color: "#2A000000"
-            border.width: 1
-            border.color: "#14FFFFFF"
             opacity: root.searchOpen ? 0.0 : 1.0
-            scale: root.searchOpen ? 0.94 : 1.0
             enabled: !root.searchOpen
-            Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+            visible: !root.searchOpen
+            z: 2
 
-            // Sliding active pill.
-            Rectangle {
-                id: activePill
-                visible: root.tabWidths.length > 0
-                y: 4
-                height: 36
-                radius: 18
-                antialiasing: true
-                width: root.tabWidths.length > 0 ? root.tabWidths[Math.min(root.activeIndex(), root.tabWidths.length - 1)] : 0
-                x: root.tabXs.length > 0 ? root.tabXs[Math.min(root.activeIndex(), root.tabXs.length - 1)] : 0
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: "#3AFFFFFF" }
-                    GradientStop { position: 0.55; color: "#2AEADFFF" }
-                    GradientStop { position: 1.0; color: "#22C6B1FF" }
-                }
-                border.width: 1
-                border.color: "#42FFFFFF"
+            // Frosted tab track. Same blur and glass weight as the shelf so the
+            // tabs and top bar frosted evenly at every frost level.
+            GlassPanel {
+                id: track
+                anchors.fill: parent
+                radius: 22
+                blur: Theme.frost
+                backdrop: root.backdrop
+                fillTop: "#14FFFFFF"
+                fillBottom: "#06FFFFFF"
+                borderColor: "#22FFFFFF"
+                liquid: true
+                sweep: false
+                hoverSweep: false
+                highlight: true
 
-                Behavior on x { SpringAnimation { spring: 3.2; damping: 0.42; mass: 0.7; epsilon: 0.4 } }
-                Behavior on width { SpringAnimation { spring: 3.2; damping: 0.46; mass: 0.7; epsilon: 0.4 } }
-
+                // Sliding active pill.
                 Rectangle {
-                    x: 12
-                    y: 1.5
-                    width: parent.width - 24
-                    height: 1
-                    radius: 0.5
-                    color: "#5CFFFFFF"
-                }
-            }
-
-            Repeater {
-                model: root.tabsModel
-                delegate: Item {
-                    x: root.tabXs.length > index ? root.tabXs[index] : 0
+                    id: activePill
+                    visible: root.tabWidths.length > 0 && Theme.frost > 0.001
                     y: 4
-                    width: root.tabWidths.length > index ? root.tabWidths[index] : 60
                     height: 36
-
-                    readonly property bool active: modelData.id === root.currentTab
-                    HoverHandler { id: tabHover; cursorShape: Qt.PointingHandCursor }
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: 18
-                        color: "#FFFFFF"
-                        opacity: (!parent.active && tabHover.hovered) ? 0.055 : 0.0
-                        Behavior on opacity { NumberAnimation { duration: 130 } }
+                    radius: 18
+                    antialiasing: true
+                    width: root.tabWidths.length > 0 ? root.tabWidths[Math.min(root.activeIndex(), root.tabWidths.length - 1)] : 0
+                    x: root.tabXs.length > 0 ? root.tabXs[Math.min(root.activeIndex(), root.tabXs.length - 1)] : 0
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "#48FFFFFF" }
+                        GradientStop { position: 0.55; color: Theme.alpha(Theme.accent, 0.34) }
+                        GradientStop { position: 1.0; color: Theme.alpha(Theme.accent, 0.18) }
                     }
-                    Text {
-                        anchors.centerIn: parent
-                        text: modelData.label
-                        color: parent.active ? "#FFFFFF" : "#A6A4B3"
-                        font.family: Theme.font
-                        font.pixelSize: 13
-                        font.weight: parent.active ? Theme.wSemiBold : Theme.wMedium
-                        Behavior on color { ColorAnimation { duration: 190 } }
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.tabSelected(modelData.id)
+                    border.width: 1
+                    border.color: "#66FFFFFF"
+
+                    Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                }
+
+                Repeater {
+                    model: root.tabsModel
+                    delegate: Item {
+                        x: root.tabXs.length > index ? root.tabXs[index] : 0
+                        y: 4
+                        width: root.tabWidths.length > index ? root.tabWidths[index] : 60
+                        height: 36
+                        z: 1
+
+                        readonly property bool active: modelData.id === root.currentTab
+                        HoverHandler { id: tabHover; cursorShape: Qt.PointingHandCursor }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 18
+                            color: "#FFFFFF"
+                            opacity: (!parent.active && tabHover.hovered) ? 0.06 : 0.0
+                            Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            text: modelData.label
+                            color: parent.active ? "#FFFFFF" : (tabHover.hovered ? Theme.inkSoft : Theme.inkMuted)
+                            font.family: Theme.font
+                            font.pixelSize: 13
+                            font.weight: parent.active ? Theme.wSemiBold : Theme.wMedium
+                            Behavior on color { ColorAnimation { duration: 190 } }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.tabSelected(modelData.id)
+                        }
                     }
                 }
             }
         }
 
-        // ——— Window controls ———
+        // ——— Right cluster: search + window controls ———
         Item {
             id: rightCluster
             anchors.right: parent.right
             anchors.rightMargin: 10
             anchors.verticalCenter: parent.verticalCenter
-            width: 112
-            height: 40
+            width: 124
+            height: 36
+            z: 3
 
             Row {
                 anchors.centerIn: parent
-                spacing: 2
+                spacing: 4
+
+                // Divider.
+                Rectangle {
+                    width: 1
+                    height: 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: "#1FFFFFFF"
+                }
 
                 // Search lens.
                 Item {
                     width: 36
                     height: 36
+                    anchors.verticalCenter: parent.verticalCenter
                     HoverHandler { id: searchHover; cursorShape: Qt.PointingHandCursor }
                     Rectangle {
                         anchors.fill: parent
                         radius: 18
                         color: "#FFFFFF"
-                        opacity: root.searchOpen ? 0.11 : (searchHover.hovered ? 0.075 : 0.0)
+                        opacity: root.searchOpen ? 0.12 : (searchHover.hovered ? 0.08 : 0.0)
                         Behavior on opacity { NumberAnimation { duration: 150 } }
                     }
                     Glyph {
@@ -333,7 +352,7 @@ Item {
                         name: "search"
                         size: 19
                         stroke: 1.6
-                        color: root.searchOpen ? "#FFFFFF" : "#F1F0F5"
+                        color: root.searchOpen ? "#FFFFFF" : "#F1F1F1"
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -346,12 +365,13 @@ Item {
                 Item {
                     width: 36
                     height: 36
+                    anchors.verticalCenter: parent.verticalCenter
                     HoverHandler { id: minHover; cursorShape: Qt.PointingHandCursor }
                     Rectangle {
                         anchors.fill: parent
                         radius: 18
                         color: "#FFFFFF"
-                        opacity: minHover.hovered ? 0.075 : 0.0
+                        opacity: minHover.hovered ? 0.08 : 0.0
                         Behavior on opacity { NumberAnimation { duration: 150 } }
                     }
                     Glyph {
@@ -359,7 +379,7 @@ Item {
                         name: "minus"
                         size: 19
                         stroke: 1.6
-                        color: "#F1F0F5"
+                        color: "#F1F1F1"
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -372,12 +392,13 @@ Item {
                 Item {
                     width: 36
                     height: 36
+                    anchors.verticalCenter: parent.verticalCenter
                     HoverHandler { id: closeHover; cursorShape: Qt.PointingHandCursor }
                     Rectangle {
                         anchors.fill: parent
                         radius: 18
                         color: "#FFFFFF"
-                        opacity: closeHover.hovered ? 0.075 : 0.0
+                        opacity: closeHover.hovered ? 0.08 : 0.0
                         Behavior on opacity { NumberAnimation { duration: 150 } }
                     }
                     Glyph {
@@ -385,7 +406,7 @@ Item {
                         name: "x"
                         size: 19
                         stroke: 1.6
-                        color: "#F1F0F5"
+                        color: "#F1F1F1"
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -397,42 +418,33 @@ Item {
         }
 
         // ——— Expanding glass search field ———
-        Rectangle {
+        GlassPanel {
             id: searchField
             anchors.right: rightCluster.left
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             height: 36
-            width: root.searchOpen ? 360 : 0
+            width: root.searchOpen ? 340 : 0
             radius: 18
-            antialiasing: true
             clip: true
             visible: width > 0.5
-            color: "transparent"
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: "#24FFFFFF" }
-                GradientStop { position: 1.0; color: "#0FFFFFFF" }
-            }
-            border.width: 1
-            border.color: "#33FFFFFF"
+            z: 4
+            blur: Theme.frost
+            backdrop: root.backdrop
+            fillTop: "#2BFFFFFF"
+            fillBottom: "#12FFFFFF"
+            borderColor: "#3BFFFFFF"
+            liquid: false
+            sweep: false
+            highlight: false
             opacity: root.searchOpen ? 1.0 : 0.0
-            Behavior on width { NumberAnimation { duration: 460; easing.type: Easing.OutExpo } }
-            Behavior on opacity { NumberAnimation { duration: 180 } }
-
-            Rectangle {
-                x: 14
-                y: 1.5
-                width: parent.width - 28
-                height: 1
-                radius: 0.5
-                color: "#4DFFFFFF"
-                opacity: root.searchOpen ? 1 : 0
-            }
+            Behavior on width { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: 120 } }
 
             Item {
                 anchors.fill: parent
                 opacity: root.searchOpen ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: root.searchOpen ? 220 : 100 } }
+                Behavior on opacity { NumberAnimation { duration: root.searchOpen ? 120 : 90 } }
 
                 TextInput {
                     id: searchInput
@@ -441,8 +453,8 @@ Item {
                     width: parent.width - 50
                     height: implicitHeight
                     color: Theme.ink
-                    selectionColor: "#66A98CF0"
-                    selectedTextColor: "#FFFFFF"
+                    selectionColor: Theme.alpha(Theme.accent, 0.45)
+                    selectedTextColor: Theme.accentInk
                     font.family: Theme.font
                     font.pixelSize: 13
                     font.weight: Theme.wRegular
@@ -479,7 +491,8 @@ Item {
                         anchors.fill: parent
                         radius: 13
                         color: "#FFFFFF"
-                        opacity: clearHover.hovered ? 0.10 : 0.04
+                        opacity: clearHover.hovered ? 0.12 : 0.05
+                        Behavior on opacity { NumberAnimation { duration: 120 } }
                     }
                     Glyph {
                         anchors.centerIn: parent
@@ -505,21 +518,24 @@ Item {
     GlassPanel {
         id: resultsPanel
         z: 20
-        width: 360
+        width: 392
         x: shelf.x + rightCluster.x - width - 8
-        y: root.shelfY + root.shelfH + 8 + (root.searchOpen ? 0 : -8)
+        y: root.shelfY + root.shelfH + 8
         height: panelCol.implicitHeight + 16
         radius: 18
-        blur: 0.9
+        blur: Theme.frost
         backdrop: root.backdrop
         shadow: true
-        fillTop: "#DB17171E"
-        fillBottom: "#DB0F0F14"
-        borderColor: "#2BFFFFFF"
+        liquid: true
+        sweep: true
+        hoverSweep: false
+        highlight: true
+        fillTop: "#BF141414"
+        fillBottom: "#B00A0A0A"
+        borderColor: "#33FFFFFF"
         opacity: root.searchOpen ? 1.0 : 0.0
         visible: opacity > 0.001
-        Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-        Behavior on y { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
         Column {
             id: panelCol
@@ -566,19 +582,22 @@ Item {
                     readonly property bool hovered: rowHover.hovered
 
                     HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
-                    Component.onCompleted: {
-                        rowIn.start()
-                    }
-                    ParallelAnimation {
+                    Component.onCompleted: rowIn.start()
+                    NumberAnimation {
                         id: rowIn
-                        NumberAnimation { target: resultRow; property: "opacity"; from: 0; to: 1; duration: 240; easing.type: Easing.OutCubic }
+                        target: resultRow
+                        property: "opacity"
+                        from: 0
+                        to: 1
+                        duration: 120
+                        easing.type: Easing.OutCubic
                     }
 
                     Rectangle {
                         anchors.fill: parent
                         radius: 12
                         color: "#FFFFFF"
-                        opacity: resultRow.hovered ? 0.065 : 0.0
+                        opacity: resultRow.hovered ? 0.07 : 0.0
                         Behavior on opacity { NumberAnimation { duration: 120 } }
                     }
                     Rectangle {
@@ -587,9 +606,10 @@ Item {
                         width: 32
                         height: 32
                         radius: 10
-                        color: resultRow.hovered ? "#1FFFFFFF" : "#12FFFFFF"
+                        color: resultRow.hovered ? Theme.alpha(Theme.accent, 0.24) : "#14FFFFFF"
                         border.width: 1
-                        border.color: "#18FFFFFF"
+                        border.color: resultRow.hovered ? Theme.alpha(Theme.accent, 0.48) : "#1CFFFFFF"
+                        Behavior on color { ColorAnimation { duration: 140 } }
                         Glyph {
                             anchors.centerIn: parent
                             name: modelData.icon
@@ -649,9 +669,9 @@ Item {
                     width: 32
                     height: 32
                     radius: 10
-                    color: "#0FFFFFFF"
+                    color: "#10FFFFFF"
                     border.width: 1
-                    border.color: "#16FFFFFF"
+                    border.color: "#1AFFFFFF"
                     Glyph {
                         anchors.centerIn: parent
                         name: "search"

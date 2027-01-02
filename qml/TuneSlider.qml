@@ -2,6 +2,7 @@ import QtQuick
 import AuroraHub
 
 // Tick-ruler slider used in the tune sheet. Controlled: emits `edited`, the parent owns `value`.
+// The number and ticks roll smoothly toward the new value.
 Item {
     id: root
 
@@ -17,6 +18,16 @@ Item {
     height: implicitHeight
 
     readonly property real fraction: Math.max(0, Math.min(1, (value - from) / Math.max(0.0001, to - from)))
+    readonly property real shownFraction: Math.max(0, Math.min(1, (shownValue - from) / Math.max(0.0001, to - from)))
+
+    // Rolling readout: follows `value` with a short eased animation.
+    property real shownValue: value
+    Behavior on shownValue {
+        NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+    }
+
+    onShownValueChanged: ticks.requestPaint()
+    onWidthChanged: ticks.requestPaint()
 
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
 
@@ -34,12 +45,13 @@ Item {
         id: valueText
         x: 0
         y: labelText.height + 4
-        text: Math.round(root.value)
+        text: Math.round(root.shownValue)
         color: Theme.ink
         font.family: Theme.font
         font.pixelSize: 22
         font.weight: Theme.wSemiBold
         font.letterSpacing: -0.3
+        font.features: ({ "tnum": 1 })
     }
     Text {
         anchors.left: valueText.right
@@ -69,7 +81,7 @@ Item {
             var n = Math.max(8, Math.min(60, Math.round(w / 9)))
             var pad = 2
             var span = w - pad * 2
-            var frac = root.fraction
+            var frac = root.shownFraction
             ctx.lineCap = "round"
             for (var i = 0; i < n; i++) {
                 var f = i / (n - 1)
@@ -79,7 +91,7 @@ Item {
                 ctx.beginPath()
                 ctx.lineWidth = near ? 2.6 : 2.0
                 ctx.strokeStyle = active
-                    ? (near ? "rgba(246,242,255,0.98)" : "rgba(205,185,255," + (0.50 + 0.38 * f).toFixed(3) + ")")
+                    ? (near ? "rgba(244,244,244,0.98)" : "rgba(228,228,228," + (0.50 + 0.38 * f).toFixed(3) + ")")
                     : "rgba(255,255,255,0.17)"
                 var top = near ? 3 : (active ? 6 : 7)
                 ctx.moveTo(x, top)
@@ -90,8 +102,6 @@ Item {
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
     }
-
-    onValueChanged: ticks.requestPaint()
 
     MouseArea {
         x: 0
