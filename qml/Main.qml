@@ -1426,11 +1426,13 @@ Window {
     }
 
     // One shared 30 fps clock drives every glass panel and the background.
+    // It only ticks while the hub window is focused; in the background (for
+    // example while a game has focus) the animation stops and idle CPU is ~0.
     Timer {
         id: clockTimer
         interval: 48
         repeat: true
-        running: win.visible && (win.active || App.qaMode !== "") && !(win.backgroundMode === "plain" && Theme.frost <= 0.001)
+        running: win.visible && win.active && !(win.backgroundMode === "plain" && Theme.frost <= 0.001)
         onTriggered: {
             var c = Theme.clock + 0.048
             if (c >= 7200)

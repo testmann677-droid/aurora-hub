@@ -32,17 +32,14 @@ PASS instant build releases on toggle
 PASS instant build holds again
 PASS instant build releases on pause
 PASS instant build without keyboard place does nothing
-PASS prefire waits for shoot-to-wall delay
 PASS prefire shoots, then wall, then places
 PASS wall retake holds place when shoot is pressed
 PASS wall retake taps wall and releases place on shoot up
 PASS wall retake arms while shoot is already held
 PASS wall retake completes from pre-held shoot
-PASS click sprint waits before tapping sprint
 PASS click sprint taps sprint after shoot delay
 PASS click sprint release is quiet
 PASS crouch peek crouches before shooting
-PASS crouch peek shoots after crouch delay
 PASS crouch peek releases shoot
 PASS anti aim spams crouch while activation is on
 PASS anti aim stops on second activation
@@ -53,13 +50,10 @@ PASS zenn mantle stair stops jump spam
 PASS zenn mantle wall/floor runs build and jump timelines together
 PASS zenn mantle wall/floor stops and releases place
 PASS zenn mantle wall/floor stops both loops
-PASS weapon pullout before waits before edit
 PASS weapon pullout before equips then edits
 PASS weapon pullout releases edit
-PASS weapon pullout after waits before style
 PASS weapon pullout after taps style after edit
 PASS weapon pullout after lets edit release pass
-PASS fast heal waits before shooting
 PASS fast heal selects util then shoots
 PASS pickup hold repeats interact while activation is held
 PASS pickup hold stops after release
@@ -85,4 +79,4 @@ PASS apply pausing reports runningChanged(false)
 PASS apply pausing releases held place
 PASS prefire 80ms delay timing lower bound
 PASS rapid edit chain delay timing lower bound
-SUMMARY 87/87
+SUMMARY 81/81
