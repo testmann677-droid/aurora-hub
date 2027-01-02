@@ -35,8 +35,25 @@ jobs:
           Remove-Item $archive -Force
           # Optional source patch layered on top of the bundle.
           if (Test-Path 'ci/redesign/override.patch') {
-            git apply --whitespace=nowarn 'ci/redesign/override.patch'
-            if ($LASTEXITCODE -ne 0) { throw "Failed to apply source patch: $LASTEXITCODE" }
+            $srcPath = Join-Path $PWD 'src/macros_selftest.cpp'
+            $raw = [IO.File]::ReadAllText($srcPath)
+            $crlfCount = ([regex]::Matches($raw, "`r`n")).Count
+            $lfCount = ([regex]::Matches($raw, "`n")).Count
+            Write-Host "selftest before apply: chars=$($raw.Length) lf=$lfCount crlf=$crlfCount sha=$((Get-FileHash $srcPath -Algorithm SHA256).Hash)"
+            $norm = $raw.Replace("`r`n", "`n")
+            [IO.File]::WriteAllText($srcPath, $norm)
+            $patchPath = Join-Path $env:RUNNER_TEMP 'override.patch'
+            $patchText = [IO.File]::ReadAllText((Join-Path $PWD 'ci/redesign/override.patch')).Replace("`r`n", "`n")
+            [IO.File]::WriteAllText($patchPath, $patchText)
+            git -c core.autocrlf=false apply --whitespace=nowarn $patchPath 2>&1 | ForEach-Object { Write-Host "git apply: $_" }
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host 'Patch did not match; diagnostic lines 1083-1105:'
+              $lines = [IO.File]::ReadAllLines($srcPath)
+              $start = 1082
+              $end = [Math]::Min($lines.Length - 1, 1104)
+              for ($i = $start; $i -le $end; $i++) { Write-Host ("SRC {0}: {1}" -f ($i + 1), $lines[$i]) }
+              throw "Failed to apply source patch: $LASTEXITCODE"
+            }
             Write-Host 'Applied source patch ci/redesign/override.patch.'
           }
           Remove-Item (Join-Path $PWD 'ci/redesign') -Recurse -Force
