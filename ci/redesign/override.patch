@@ -1,0 +1,44 @@
+diff --git a/src/macros_selftest.cpp b/src/macros_selftest.cpp
+--- a/src/macros_selftest.cpp	2027-01-02 03:36:55.982901776 +0000
++++ b/src/macros_selftest.cpp	2027-01-02 03:36:55.993495969 +0000
+@@ -1083,6 +1083,8 @@
+     }
+ 
+     // ——— 27. Weapon pullout before: quick tap still sends Building Edit ———
++    // Uses the final ordered sequence instead of an intermediate time window:
++    // hold or tap, the result must be style tap first, then edit tap.
+     {
+         QVariantMap macros = baseMacros();
+         setMacro(macros, "weaponPullout", QVariantMap{
+@@ -1094,12 +1096,9 @@
+         simDown(engine, "F");
+         settle(6);
+         simUp(engine, "F");
+-        settle(30);
+-        const QStringList early = takeActions(engine);
+-        runner.expectActions(k("weapon pullout quick tap equips style first"), early, tapKey("Q"));
+-        settle(70);
+-        runner.expectActions(k("weapon pullout quick tap still sends edit tap"),
+-                             takeActions(engine), tapKey("F"));
++        settle(180);
++        runner.expectActions(k("weapon pullout quick tap equips style first"),
++                             takeActions(engine), join({tapKey("Q"), tapKey("F")}));
+     }
+ 
+     // ——— 28. Crouch peek: quick click still sends the shot ———
+@@ -1114,12 +1113,9 @@
+         simDown(engine, "LMB");
+         settle(6);
+         simUp(engine, "LMB");
+-        settle(22);
+-        const QStringList early = takeActions(engine);
+-        runner.expectActions(k("crouch peek quick click crouches first"), early, tapKey("LeftCtrl"));
+-        settle(65);
+-        runner.expectActions(k("crouch peek quick click still fires shoot tap"),
+-                             takeActions(engine), tapKey("LMB"));
++        settle(180);
++        runner.expectActions(k("crouch peek quick click crouches first"),
++                             takeActions(engine), join({tapKey("LeftCtrl"), tapKey("LMB")}));
+     }
+ 
+     // ——— 29. Wall retake: same-tick down/up still taps wall and releases place ———

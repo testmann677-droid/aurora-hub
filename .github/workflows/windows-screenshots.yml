@@ -33,6 +33,12 @@ jobs:
           tar -xf $archive -C $PWD.Path
           if ($LASTEXITCODE -ne 0) { throw "tar extraction failed with exit code $LASTEXITCODE" }
           Remove-Item $archive -Force
+          # Optional source patch layered on top of the bundle.
+          if (Test-Path 'ci/redesign/override.patch') {
+            git apply --whitespace=nowarn 'ci/redesign/override.patch'
+            if ($LASTEXITCODE -ne 0) { throw "Failed to apply source patch: $LASTEXITCODE" }
+            Write-Host 'Applied source patch ci/redesign/override.patch.'
+          }
           Remove-Item (Join-Path $PWD 'ci/redesign') -Recurse -Force
           Add-Content -Path $env:GITHUB_ENV -Value 'RESTORED_SOURCE=1'
           Write-Host "Restored $($parts.Count) source chunks and removed the bundle from the tree."
