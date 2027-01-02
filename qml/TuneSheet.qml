@@ -451,7 +451,9 @@ Item {
         property string label: ""
         property string keyText: "None"
         property Item backdrop: null
+        readonly property bool hasKey: keyText !== "" && keyText !== "None"
         signal activated()
+        signal cleared()
 
         width: 100
         height: 46
@@ -468,9 +470,40 @@ Item {
             font.weight: Theme.wMedium
         }
 
+        // Delete this key so the macro stops using it.
+        Item {
+            id: clearBtn
+            visible: rowItem.hasKey
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: visible ? 28 : 0
+            height: 28
+            HoverHandler { id: clearHover; cursorShape: Qt.PointingHandCursor }
+            Rectangle {
+                anchors.fill: parent
+                radius: 14
+                color: clearHover.hovered ? "#26FFFFFF" : "transparent"
+                border.width: 1
+                border.color: clearHover.hovered ? "#4AFFFFFF" : "transparent"
+            }
+            Glyph {
+                anchors.centerIn: parent
+                name: "x"
+                size: 12
+                stroke: 2.0
+                color: clearHover.hovered ? "#FFFFFF" : Theme.inkSoft
+            }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: rowItem.cleared()
+            }
+        }
+
         GlassPanel {
             id: chip
-            anchors.right: parent.right
+            anchors.right: clearBtn.visible ? clearBtn.left : parent.right
+            anchors.rightMargin: clearBtn.visible ? 8 : 0
             anchors.verticalCenter: parent.verticalCenter
             width: Math.max(58, keyTxt.implicitWidth + 26)
             height: 32
@@ -521,6 +554,7 @@ Item {
                 return String(root.value(mk.mid, "toggleKey", "") || "None")
             }
             onActivated: root.keyCaptureRequested(mk.mid, "toggleKey")
+            onCleared: root.macroFieldChanged(mk.mid, "toggleKey", "")
         }
         KeyRow {
             width: mk.width
@@ -533,6 +567,7 @@ Item {
                 return String(root.value(mk.mid, "activationKey", "") || "None")
             }
             onActivated: root.keyCaptureRequested(mk.mid, "activationKey")
+            onCleared: root.macroFieldChanged(mk.mid, "activationKey", "")
         }
     }
 
@@ -2029,6 +2064,10 @@ Item {
                                         var c = root.selectedCombo()
                                         if (c) root.comboKeyCaptureRequested(c.id, "toggleKey")
                                     }
+                                    onCleared: {
+                                        var c = root.selectedCombo()
+                                        if (c) root.comboFieldChanged(c.id, "toggleKey", "")
+                                    }
                                 }
                                 KeyRow {
                                     width: parent.width
@@ -2038,6 +2077,10 @@ Item {
                                     onActivated: {
                                         var c = root.selectedCombo()
                                         if (c) root.comboKeyCaptureRequested(c.id, "activationKey")
+                                    }
+                                    onCleared: {
+                                        var c = root.selectedCombo()
+                                        if (c) root.comboFieldChanged(c.id, "activationKey", "")
                                     }
                                 }
                                 Item { width: 1; height: 8 }

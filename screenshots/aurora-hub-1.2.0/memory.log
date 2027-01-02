@@ -1,5 +1,5 @@
-WorkingSet64MB=126
-PrivateMemoryMB=90.2
+WorkingSet64MB=127
+PrivateMemoryMB=93.4
 IdleCpuPercent=0 (over 3s, 4 cores, window minimized)
 TargetMB=150
 MemoryResult=PASS

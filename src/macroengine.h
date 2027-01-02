@@ -41,6 +41,7 @@ public:
 signals:
     void activeChanged();
     void runningChanged(bool running);
+    void menuToggleRequested();
     void macroEnabledChanged(const QString &macroId, bool enabled);
 
 private:

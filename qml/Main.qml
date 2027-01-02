@@ -34,6 +34,7 @@ Window {
     property var tuneSpeeds: ({})            // "tab.row": percent (50..200)
     property var keybinds: Keybinds.defaultKeybinds()
     property var macroSettings: win.defaultMacroSettings()
+    property var hotkeySettings: ({ pauseKey: "F8", menuKey: "" })
     property string currentTab: "editing"
     property string view: "tabs"
     property bool running: false
@@ -473,6 +474,10 @@ Window {
         }
         return {
             running: win.running,
+            hotkeys: {
+                pauseKey: win.hotkeySettings ? String(win.hotkeySettings.pauseKey || "") : "F8",
+                menuKey: win.hotkeySettings ? String(win.hotkeySettings.menuKey || "") : ""
+            },
             macros: {
                 dragEdit: {
                     enabled: win.isOnAt("editing", "dragEdit"),
@@ -592,6 +597,60 @@ Window {
         Macros.apply(win.macroConfig())
     }
 
+    // ——————————————— Global hotkeys ———————————————
+    function hotkeySequence(key) {
+        var k = String(key || "").trim()
+        if (k === "")
+            return ""
+        var map = {
+            "L Alt": "Alt", "R Alt": "Alt", "LeftCtrl": "Ctrl", "RightCtrl": "Ctrl",
+            "LShift": "Shift", "RShift": "Shift", "CapsLock": "Capslock", "Esc": "Esc",
+            "Enter": "Return", "Space": "Space", "Backspace": "Backspace", "Tab": "Tab",
+            "Insert": "Insert", "Delete": "Delete", "Home": "Home", "End": "End",
+            "PgUp": "PgUp", "PgDn": "PgDown", "Up": "Up", "Down": "Down",
+            "Left": "Left", "Right": "Right", "PrtSc": "Print", "Pause": "Pause",
+            "ScrollLock": "ScrollLock", "Menu": "Menu", "Win": "Meta"
+        }
+        if (map[k] !== undefined)
+            return map[k]
+        if (/^F([1-9]|1[0-9]|2[0-4])$/.test(k) || /^[A-Z]$/.test(k) || /^[0-9]$/.test(k))
+            return k
+        return ""
+    }
+    function setHotkeyField(field, value) {
+        if (field !== "pauseKey" && field !== "menuKey")
+            return
+        var next = {
+            pauseKey: win.hotkeySettings ? String(win.hotkeySettings.pauseKey || "") : "F8",
+            menuKey: win.hotkeySettings ? String(win.hotkeySettings.menuKey || "") : ""
+        }
+        var k = String(value || "")
+        next[field] = k
+        var other = field === "pauseKey" ? "menuKey" : "pauseKey"
+        if (k !== "" && next[other] !== "" && Keybinds.keyMatches(k, next[other]))
+            next[other] = ""
+        win.hotkeySettings = next
+        win.stateRev += 1
+        win.scheduleSave()
+        win.syncMacros()
+        toast.show((field === "pauseKey" ? "Pause key" : "Menu key") + (k === "" ? " removed" : " set to " + k))
+    }
+    function clearHotkeyField(field) {
+        win.setHotkeyField(field, "")
+    }
+    function pauseKeyLabel() {
+        return win.hotkeySettings ? String(win.hotkeySettings.pauseKey || "") : ""
+    }
+    function toggleMenuWindow() {
+        if (win.visible && win.active) {
+            win.hide()
+        } else {
+            win.show()
+            win.raise()
+            win.requestActivate()
+        }
+    }
+
     // ——————————————— Key capture ———————————————
     function requestBindCapture(bindId, slot) {
         Macros.setCapturing(true)
@@ -608,6 +667,15 @@ Window {
         captureOverlay.sequenceMode = false
         captureOverlay.begin(field === "toggleKey" ? "Toggle key" : "Activation key")
     }
+    function requestHotkeyCapture(field) {
+        if (field !== "pauseKey" && field !== "menuKey")
+            return
+        Macros.setCapturing(true)
+        win.captureTarget = { kind: "hotkey", field: field }
+        win.captureOpen = true
+        captureOverlay.sequenceMode = false
+        captureOverlay.begin(field === "pauseKey" ? "Pause key" : "Toggle menu key")
+    }
     function finishCapture(key) {
         var t = win.captureTarget
         Macros.setCapturing(false)
@@ -617,6 +685,8 @@ Window {
             return
         if (t.kind === "bind")
             win.setKeybind(t.bindId, t.slot, key)
+        else if (t.kind === "hotkey")
+            win.setHotkeyField(t.field, key)
         else if (t.kind === "macro" || t.kind === "combo")
             win.setMacroField(t.macroId, t.field, key)
     }
@@ -1009,6 +1079,18 @@ Window {
                 }
             }
             win.tuneSpeeds = ts
+
+            // Global hotkeys (pause key defaults to F8 for older configs).
+            var hk = cfg.hotkeys && typeof cfg.hotkeys === "object" ? cfg.hotkeys : {}
+            var hs = { pauseKey: "F8", menuKey: "" }
+            if (typeof hk.pauseKey === "string")
+                hs.pauseKey = hk.pauseKey
+            if (typeof hk.menuKey === "string")
+                hs.menuKey = hk.menuKey
+            if (hs.pauseKey !== "" && hs.menuKey !== "" && Keybinds.keyMatches(hs.pauseKey, hs.menuKey))
+                hs.menuKey = ""
+            win.hotkeySettings = hs
+
             if (cfg.running === true)
                 win.running = true
 
@@ -1075,6 +1157,7 @@ Window {
                 keyboardLayout: win.keyboardLayout
             },
             running: win.running,
+            hotkeys: win.hotkeySettings,
             tuneSpeeds: win.tuneSpeeds,
             keybinds: win.keybinds,
             macroSettings: win.macroSettings,
@@ -1094,6 +1177,9 @@ Window {
                 win.running = value
                 toast.show(value ? "Macros running" : "Macros paused")
             }
+        }
+        function onMenuToggleRequested() {
+            win.toggleMenuWindow()
         }
         function onMacroEnabledChanged(macroId, enabled) {
             var id = String(macroId)
@@ -1168,6 +1254,17 @@ Window {
         if (action === "inspector") {
             kp.viewMode = "keyboard"
             kp.openInspector("F", "F")
+        } else if (action === "inspector-both") {
+            kp.viewMode = "keyboard"
+            kp.openInspector("H", "H")
+        } else if (action === "add-macro") {
+            kp.viewMode = "keyboard"
+            kp.openInspector("G", "G")
+            kp.openMacroPicker()
+        } else if (action.indexOf("search:") === 0) {
+            kp.viewMode = "keyboard"
+            kp.closeInspector()
+            kp.searchText = action.substring(7)
         } else if (action === "fortnite") {
             kp.viewMode = "fortnite"
             kp.closeInspector()
@@ -1301,6 +1398,28 @@ Window {
             win.view = "tabs"
             win.currentTab = "keys"
             win.keyboardLayout = "100"
+        } else if (mode === "keys-search" || p[0] === "keys-search") {
+            // Keyboard search with a query that highlights the matching keys.
+            applyDemoData()
+            win.view = "tabs"
+            win.currentTab = "keys"
+            win.keyboardLayout = "75"
+            win.keysQaAction = "search:" + (p[1] || "heal")
+            Qt.callLater(win.runKeysQa)
+        } else if (mode === "key-inspector-both") {
+            applyDemoData()
+            win.view = "tabs"
+            win.currentTab = "keys"
+            win.keysQaAction = "inspector-both"
+            Qt.callLater(win.runKeysQa)
+        } else if (mode === "key-add-macro") {
+            applyDemoData()
+            win.view = "tabs"
+            win.currentTab = "keys"
+            win.keysQaAction = "add-macro"
+            Qt.callLater(win.runKeysQa)
+        } else if (mode === "settings-hotkeys") {
+            win.settingsOpen = true
         } else if (mode === "brand") {
             win.view = "tabs"
             brandTimer.restart()
@@ -1458,12 +1577,18 @@ Window {
     }
 
     // ——————————————— Shortcuts ———————————————
-    // On Windows the global hook in MacroEngine owns F8 and F12 so they work
-    // while a game has focus. Elsewhere the local shortcuts keep QA usable.
+    // On Windows the global hook in MacroEngine owns the pause key, the menu
+    // key and F12 so they work while a game has focus. Elsewhere the local
+    // shortcuts keep QA usable.
     Shortcut {
-        sequence: "F8"
-        enabled: !App.hooksActive
+        sequence: win.hotkeySequence(win.hotkeySettings.pauseKey)
+        enabled: !App.hooksActive && sequence !== ""
         onActivated: win.toggleRunning()
+    }
+    Shortcut {
+        sequence: win.hotkeySequence(win.hotkeySettings.menuKey)
+        enabled: !App.hooksActive && sequence !== ""
+        onActivated: win.toggleMenuWindow()
     }
     Shortcut {
         sequence: "F12"
@@ -1631,6 +1756,10 @@ Window {
                                     onBindSlotCleared: (bindId, slot) => win.clearKeybindSlot(bindId, slot)
                                     onMacroKeyCaptureRequested: (macroId, field) => win.requestMacroKeyCapture(macroId, field)
                                     onMacroKeyCleared: (macroId, field) => win.clearMacroKey(macroId, field)
+                                    onMacroKeyAssignRequested: (macroId, field, key) => {
+                                        win.setMacroField(macroId, field, key)
+                                        toast.show("Macro assigned to " + key)
+                                    }
                                 }
                             }
                             onLoaded: Qt.callLater(win.runKeysQa)
@@ -1684,7 +1813,8 @@ Window {
                             }
                         }
                         Text {
-                            text: win.running ? "Running, " + win.totalOn() + " on" : "Paused, F8 to start"
+                            text: win.running ? "Running, " + win.totalOn() + " on"
+                                              : (win.pauseKeyLabel() === "" ? "Paused" : "Paused, " + win.pauseKeyLabel() + " to start")
                             color: win.running ? Theme.ink : Theme.inkDim
                             font.family: Theme.font
                             font.pixelSize: 12
@@ -1841,6 +1971,8 @@ Window {
                     cursorStrength: win.cursorStrength
                     motionSpeed: win.motionSpeed
                     tabFrost: win.tabFrost
+                    pauseKey: win.hotkeySettings.pauseKey
+                    menuKey: win.hotkeySettings.menuKey
                     onCloseRequested: win.settingsOpen = false
                     onBackgroundChosen: (mode) => win.backgroundMode = mode
                     onTopoColorChosen: (value) => win.topoColor = value
@@ -1849,6 +1981,8 @@ Window {
                     onCursorStrengthChosen: (value) => win.cursorStrength = Math.max(0.1, Math.min(1.0, value))
                     onMotionSpeedChosen: (value) => win.motionSpeed = Math.max(0.25, Math.min(3.0, value))
                     onTabFrostChosen: (value) => win.tabFrost = Math.max(0.0, Math.min(1.0, value))
+                    onHotkeyCaptureRequested: (field) => win.requestHotkeyCapture(field)
+                    onHotkeyCleared: (field) => win.clearHotkeyField(field)
                 }
             }
             onLoaded: Qt.callLater(win.runSettingsQa)

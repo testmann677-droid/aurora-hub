@@ -463,6 +463,53 @@ int runMacroSelfTest(const QString &logPath)
         runner.expectActions(k("F12 stops macros"), takeActions(engine), {});
     }
 
+    // ——— 4b. Custom pause key and menu toggle key ———
+    {
+        QVariantMap macros = baseMacros();
+        setMacro(macros, "singleEdit", QVariantMap{
+            {k("enabled"), true}, {k("activationKey"), k("End")}, {k("delayMs"), 0},
+            {k("editKey"), k("F")}, {k("selectKey"), k("P")}
+        });
+        MacroEngine engine(nullptr, true);
+        QList<bool> runningEvents;
+        int menuToggles = 0;
+        QObject::connect(&engine, &MacroEngine::runningChanged, &engine,
+                         [&runningEvents](bool running) { runningEvents.append(running); });
+        QObject::connect(&engine, &MacroEngine::menuToggleRequested, &engine,
+                         [&menuToggles]() { menuToggles += 1; });
+        QVariantMap cfg = rootConfig(macros, false);
+        cfg.insert(k("hotkeys"), QVariantMap{{k("pauseKey"), k("F9")}, {k("menuKey"), k("F10")}});
+        engine.apply(cfg);
+
+        simTap(engine, "F8");
+        settle(20);
+        simTap(engine, "End");
+        settle(20);
+        runner.expect(k("old F8 is ignored when pause is set to F9"),
+                      runningEvents.isEmpty(), k("F8 still toggled running"));
+        runner.expectActions(k("paused after old F8"), takeActions(engine), {});
+
+        simTap(engine, "F10");
+        settle(20);
+        runner.expect(k("menu key F10 asks to toggle the menu"), menuToggles == 1,
+                      k("menuToggleRequested was not emitted"));
+        simTap(engine, "F10");
+        settle(20);
+        runner.expect(k("menu key works again on second press"), menuToggles == 2,
+                      k("menuToggleRequested count was not 2"));
+
+        simTap(engine, "F9");
+        settle(20);
+        runner.expect(k("pause key F9 starts running"),
+                      !runningEvents.isEmpty() && runningEvents.last(),
+                      k("runningChanged(true) was not emitted"));
+        simTap(engine, "F9");
+        settle(20);
+        runner.expect(k("pause key F9 pauses again"),
+                      !runningEvents.isEmpty() && !runningEvents.last(),
+                      k("runningChanged(false) was not emitted"));
+    }
+
     // ——— 5. Drag edit: style before ———
     {
         QVariantMap macros = baseMacros();

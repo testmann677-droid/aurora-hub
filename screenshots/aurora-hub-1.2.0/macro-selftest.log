@@ -15,6 +15,12 @@ PASS instant build holds place
 PASS F12 releases held outputs
 PASS F12 stops running
 PASS F12 stops macros
+PASS old F8 is ignored when pause is set to F9
+PASS paused after old F8
+PASS menu key F10 asks to toggle the menu
+PASS menu key works again on second press
+PASS pause key F9 starts running
+PASS pause key F9 pauses again
 PASS drag edit before style
 PASS drag edit before holds select
 PASS drag edit releases select
@@ -79,4 +85,4 @@ PASS apply pausing reports runningChanged(false)
 PASS apply pausing releases held place
 PASS prefire 80ms delay timing lower bound
 PASS rapid edit chain delay timing lower bound
-SUMMARY 81/81
+SUMMARY 87/87

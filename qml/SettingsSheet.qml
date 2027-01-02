@@ -16,6 +16,8 @@ Item {
     property real motionSpeed: 1.0
     property real tabFrost: 0.35
     property bool colorPickerOpen: false
+    property string pauseKey: "F8"
+    property string menuKey: ""
 
     signal closeRequested()
     signal backgroundChosen(string mode)
@@ -25,6 +27,8 @@ Item {
     signal cursorStrengthChosen(real value)
     signal motionSpeedChosen(real value)
     signal tabFrostChosen(real value)
+    signal hotkeyCaptureRequested(string field)
+    signal hotkeyCleared(string field)
 
     readonly property var bgOptions: [
         { mode: "tame", name: "Tame" },
@@ -75,6 +79,124 @@ Item {
     function neutralColor(c) {
         var v = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
         return Qt.rgba(v, v, v, 1.0)
+    }
+
+    // Global hotkey row: click the key chip to set a key, or press x to remove it.
+    component HotkeyRow: Item {
+        id: hkRow
+        property string label: ""
+        property string hint: ""
+        property string keyText: ""
+        property Item backdrop: null
+        readonly property bool hasKey: keyText !== "" && keyText !== "None"
+        signal captureRequested()
+        signal cleared()
+
+        width: 400
+        height: 50
+
+        HoverHandler { id: hkHover; cursorShape: Qt.PointingHandCursor }
+
+        GlassPanel {
+            anchors.fill: parent
+            radius: 14
+            blur: Theme.frost
+            backdrop: hkRow.backdrop
+            liquid: true
+            sweep: false
+            hoverSweep: false
+            fillTop: "#16FFFFFF"
+            fillBottom: "#09FFFFFF"
+            borderColor: hkHover.hovered ? "#3AFFFFFF" : "#26FFFFFF"
+        }
+
+        Column {
+            x: 16
+            anchors.verticalCenter: parent.verticalCenter
+            width: hkRow.width - 190
+            spacing: 2
+            Text {
+                width: parent.width
+                text: hkRow.label
+                color: Theme.ink
+                font.family: Theme.font
+                font.pixelSize: 13
+                font.weight: Theme.wMedium
+                elide: Text.ElideRight
+            }
+            Text {
+                width: parent.width
+                text: hkRow.hint
+                color: Theme.inkDim
+                font.family: Theme.font
+                font.pixelSize: 11
+                font.weight: Theme.wRegular
+                elide: Text.ElideRight
+            }
+        }
+
+        Item {
+            id: keyChip
+            anchors.right: hkClear.visible ? hkClear.left : parent.right
+            anchors.rightMargin: hkClear.visible ? 8 : 12
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.max(54, hkKeyTxt.implicitWidth + 26)
+            height: 32
+            HoverHandler { id: chipHover; cursorShape: Qt.PointingHandCursor }
+            Rectangle {
+                anchors.fill: parent
+                radius: 10
+                antialiasing: true
+                color: chipHover.hovered ? "#2EFFFFFF" : "#1AFFFFFF"
+                border.width: 1
+                border.color: chipHover.hovered ? "#6AFFFFFF" : "#30FFFFFF"
+                Behavior on color { ColorAnimation { duration: 100 } }
+            }
+            Text {
+                id: hkKeyTxt
+                anchors.centerIn: parent
+                text: hkRow.hasKey ? hkRow.keyText : "None"
+                color: hkRow.hasKey ? Theme.ink : Theme.inkDim
+                font.family: Theme.font
+                font.pixelSize: 12
+                font.weight: Theme.wSemiBold
+            }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: hkRow.captureRequested()
+            }
+        }
+
+        Item {
+            id: hkClear
+            visible: hkRow.hasKey
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            width: visible ? 28 : 0
+            height: 28
+            HoverHandler { id: hkClearHover; cursorShape: Qt.PointingHandCursor }
+            Rectangle {
+                anchors.fill: parent
+                radius: 14
+                color: hkClearHover.hovered ? "#26FFFFFF" : "transparent"
+                border.width: 1
+                border.color: hkClearHover.hovered ? "#4AFFFFFF" : "transparent"
+            }
+            Glyph {
+                anchors.centerIn: parent
+                name: "x"
+                size: 12
+                stroke: 2.0
+                color: hkClearHover.hovered ? "#FFFFFF" : Theme.inkSoft
+            }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: hkRow.cleared()
+            }
+        }
     }
 
     onOpenChanged: {
@@ -840,6 +962,49 @@ Item {
                                 font.features: ({ "tnum": 1 })
                             }
                         }
+                    }
+
+                    // ——— Hotkeys ———
+                    Text {
+                        id: hotkeyLabel
+                        x: 0
+                        y: 312
+                        text: "Hotkeys"
+                        color: Theme.ink
+                        font.family: Theme.font
+                        font.pixelSize: 13
+                        font.weight: Theme.wMedium
+                    }
+                    Text {
+                        anchors.right: parent.right
+                        anchors.baseline: hotkeyLabel.baseline
+                        text: "Work while the game has focus."
+                        color: Theme.inkDim
+                        font.family: Theme.font
+                        font.pixelSize: 11
+                        font.weight: Theme.wRegular
+                    }
+                    HotkeyRow {
+                        x: 0
+                        y: 338
+                        width: parent.width
+                        backdrop: root.backdrop
+                        label: "Pause macros"
+                        hint: "Start or pause every macro"
+                        keyText: root.pauseKey
+                        onCaptureRequested: root.hotkeyCaptureRequested("pauseKey")
+                        onCleared: root.hotkeyCleared("pauseKey")
+                    }
+                    HotkeyRow {
+                        x: 0
+                        y: 396
+                        width: parent.width
+                        backdrop: root.backdrop
+                        label: "Toggle menu"
+                        hint: "Show or hide the Aurora Hub window"
+                        keyText: root.menuKey
+                        onCaptureRequested: root.hotkeyCaptureRequested("menuKey")
+                        onCleared: root.hotkeyCleared("menuKey")
                     }
                 }
 

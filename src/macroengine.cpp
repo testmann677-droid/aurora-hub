@@ -432,6 +432,8 @@ struct MacroEngine::Impl
         FastHealCfg fastHeal;
         PickupCfg pickup;
         std::vector<ComboCfg> combos;
+        Key pauseKey;
+        Key menuKey;
     };
 
     MacroEngine *engine = nullptr;
@@ -1419,6 +1421,13 @@ struct MacroEngine::Impl
         }, Qt::QueuedConnection);
     }
 
+    void queueMenuToggle()
+    {
+        QMetaObject::invokeMethod(engine, [e = engine]() {
+            emit e->menuToggleRequested();
+        }, Qt::QueuedConnection);
+    }
+
     void updateEnabledAnyLocked()
     {
         bool any = cfg.drag.enabled || cfg.singleEdit.enabled || cfg.doubleEdit.enabled
@@ -1445,7 +1454,7 @@ struct MacroEngine::Impl
         if (!validKey(key))
             return false;
 
-        if (key.kind == KeyKind::Keyboard && key.vk == KV_F8) {
+        if (validKey(cfg.pauseKey) && sameKey(key, cfg.pauseKey)) {
             running = !running;
             if (!running) {
                 cancelAllRuntimeLocked();
@@ -1453,6 +1462,10 @@ struct MacroEngine::Impl
                 scheduleLocked(0, [this]() { syncInstantBuildTask(); });
             }
             queueRunning(running);
+            return true;
+        }
+        if (validKey(cfg.menuKey) && sameKey(key, cfg.menuKey)) {
+            queueMenuToggle();
             return true;
         }
         if (key.kind == KeyKind::Keyboard && key.vk == KV_F12) {
@@ -1757,6 +1770,13 @@ struct MacroEngine::Impl
         Cfg nc;
         runningOut = config.value(QStringLiteral("running")).toBool();
         const QVariantMap macros = config.value(QStringLiteral("macros")).toMap();
+        const QVariantMap hotkeys = config.value(QStringLiteral("hotkeys")).toMap();
+        // Pause defaults to F8 for older configs. An explicit empty value turns it off.
+        if (hotkeys.contains(QStringLiteral("pauseKey")))
+            nc.pauseKey = parseKey(hotkeys.value(QStringLiteral("pauseKey")).toString());
+        else
+            nc.pauseKey = { KeyKind::Keyboard, KV_F8, 0 };
+        nc.menuKey = parseKey(hotkeys.value(QStringLiteral("menuKey")).toString());
 
         {
             const QVariantMap m = mapOf(macros, "dragEdit");

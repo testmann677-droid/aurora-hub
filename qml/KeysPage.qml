@@ -25,9 +25,18 @@ Item {
     signal bindSlotCleared(string bindId, int slot)
     signal macroKeyCaptureRequested(string macroId, string field)
     signal macroKeyCleared(string macroId, string field)
+    signal macroKeyAssignRequested(string macroId, string field, string key)
 
     // Bumped whenever binding data changes so models and key highlights refresh.
     property int dataRev: 0
+
+    // Keyboard search: highlights keys that match a macro or bind name.
+    property string searchText: ""
+
+    // Inspector "Add macro" picker.
+    property bool inspectorAddMacroOpen: false
+    property string macroPickerQuery: ""
+    property string macroPickerRole: "toggleKey"
 
     readonly property var layoutOptions: [
         { id: "60", label: "60%" },
@@ -253,6 +262,185 @@ Item {
         return root.keyHasMacro(key) || root.keyHasBind(key)
     }
 
+    function keyHasBoth(key) {
+        return root.keyHasMacro(key) && root.keyHasBind(key)
+    }
+
+    readonly property bool searchActive: String(root.searchText || "").trim() !== ""
+
+    function searchHit(key) {
+        root.dataRev
+        root.macroSettings
+        root.keybinds
+        var q = String(root.searchText || "").trim().toLowerCase()
+        if (q === "" || !key)
+            return false
+        var pk = String(root.prettyKey(key) || "").toLowerCase()
+        if (pk === q || (q.length >= 2 && pk.indexOf(q) >= 0))
+            return true
+        var me = root.macroEntriesForKey(key)
+        for (var i = 0; i < me.length; i++) {
+            if (String(me[i].title || "").toLowerCase().indexOf(q) >= 0)
+                return true
+        }
+        var be = root.bindEntriesForKey(key)
+        for (var j = 0; j < be.length; j++) {
+            if (String(be[j].label || "").toLowerCase().indexOf(q) >= 0)
+                return true
+        }
+        return false
+    }
+
+    // Macro assign picker.
+    function macroSupportsActivation(macroId) {
+        var id = String(macroId || "")
+        if (id.indexOf("combo:") === 0)
+            return true
+        return id !== "instantBuild" && id !== "clickSprint" && id !== "crouchPeek" && id !== "weaponPullout"
+    }
+
+    function macroGroupName(macroId) {
+        var id = String(macroId || "")
+        if (id.indexOf("combo:") === 0)
+            return "Own combo"
+        if (["dragEdit", "singleEdit", "doubleEdit", "simpleEdit"].indexOf(id) >= 0)
+            return "Editing"
+        if (["instantBuild", "prefire", "wallRetake"].indexOf(id) >= 0)
+            return "Building"
+        if (["clickSprint", "zennMantle", "crouchPeek", "antiAim"].indexOf(id) >= 0)
+            return "Movement"
+        return "Utility"
+    }
+
+    function assignableMacros() {
+        root.dataRev
+        root.macroSettings
+        var out = []
+        var order = ["dragEdit", "singleEdit", "doubleEdit", "simpleEdit", "instantBuild", "prefire",
+                     "wallRetake", "clickSprint", "zennMantle", "crouchPeek", "antiAim",
+                     "weaponPullout", "fastHeal", "pickup"]
+        for (var i = 0; i < order.length; i++) {
+            var id = order[i]
+            out.push({ id: id, title: root.macroLabels[id] || id, group: root.macroGroupName(id),
+                       activation: root.macroSupportsActivation(id) })
+        }
+        var own = root.macroSettings ? root.macroSettings.ownCombo : null
+        if (own && own.combos) {
+            for (var c = 0; c < own.combos.length; c++) {
+                var cb = own.combos[c]
+                if (!cb)
+                    continue
+                var nm = (cb.name && String(cb.name).trim() !== "") ? String(cb.name) : "Combo " + (c + 1)
+                out.push({ id: "combo:" + cb.id, title: nm, group: "Own combo", activation: true })
+            }
+        }
+        return out
+    }
+
+    function filteredMacros() {
+        root.dataRev
+        root.macroSettings
+        root.macroPickerQuery
+        var q = String(root.macroPickerQuery || "").trim().toLowerCase()
+        var src = root.assignableMacros()
+        if (q === "")
+            return src
+        var out = []
+        for (var i = 0; i < src.length; i++) {
+            if (String(src[i].title || "").toLowerCase().indexOf(q) >= 0)
+                out.push(src[i])
+        }
+        return out
+    }
+
+    function openMacroPicker() {
+        root.macroPickerQuery = ""
+        if (root.macroPickerRole !== "activationKey" && root.macroPickerRole !== "toggleKey")
+            root.macroPickerRole = "toggleKey"
+        root.inspectorAddMacroOpen = true
+    }
+
+    function pickerRoleLabel() {
+        return root.macroPickerRole === "activationKey" ? "Activation key" : "Toggle key"
+    }
+
+    function chooseMacroForInspected(macroId, supportsActivation) {
+        if (root.inspectedKey === "")
+            return
+        var field = (root.macroPickerRole === "activationKey" && supportsActivation) ? "activationKey" : "toggleKey"
+        root.macroKeyAssignRequested(String(macroId), field, root.inspectedKey)
+        root.inspectorAddMacroOpen = false
+        root.macroPickerQuery = ""
+    }
+
+    // Colour sets for the key states: bind only (white/grey), macro only
+    // (soft grey) and bind + macro (purple).
+    function keyColors(hasBind, hasMacro, hover) {
+        if (hasBind && hasMacro) {
+            if (hover) {
+                return { top0: "#A6B49CFF", top1: "#5CB49CFF", top2: "#2EB49CFF", border: "#FFFFFFFF",
+                         base0: "#BF9B7BFF", base1: "#598B5CF6", base2: "#2E7C3AED", base3: "#669B7BFF",
+                         baseBorder: "#F0DDD6FE", lip: "#FFFFFFFF", bevel: "#F0DDD6FE", gloss: "#59FFFFFF",
+                         halo0: "#70A78BFA", halo1: "#BFB49CFF", ring: 1.4 }
+            }
+            return { top0: "#8FA78BFA", top1: "#4DA78BFA", top2: "#26A78BFA", border: "#F0C4B5FD",
+                     base0: "#A68B5CF6", base1: "#4D7C3AED", base2: "#267C3AED", base3: "#598B5CF6",
+                     baseBorder: "#E6C4B5FD", lip: "#FFFFFFFF", bevel: "#E0C4B5FD", gloss: "#4CFFFFFF",
+                     halo0: "#598B5CF6", halo1: "#A6A78BFA", ring: 1.3 }
+        }
+        if (hasBind) {
+            if (hover) {
+                return { top0: "#ADFFFFFF", top1: "#4EFFFFFF", top2: "#28FFFFFF", border: "#FFFFFFFF",
+                         base0: "#B5FFFFFF", base1: "#44FFFFFF", base2: "#20FFFFFF", base3: "#5EFFFFFF",
+                         baseBorder: "#DDFFFFFF", lip: "#FFFFFFFF", bevel: "#E6FFFFFF", gloss: "#59FFFFFF",
+                         halo0: "#3DFFFFFF", halo1: "#8CFFFFFF", ring: 1.3 }
+            }
+            return { top0: "#8AFFFFFF", top1: "#44FFFFFF", top2: "#22FFFFFF", border: "#E6FFFFFF",
+                     base0: "#74FFFFFF", base1: "#3AFFFFFF", base2: "#1CFFFFFF", base3: "#52FFFFFF",
+                     baseBorder: "#C4FFFFFF", lip: "#FFFFFFFF", bevel: "#D0FFFFFF", gloss: "#4CFFFFFF",
+                     halo0: "#2EFFFFFF", halo1: "#70FFFFFF", ring: 1.3 }
+        }
+        if (hasMacro) {
+            if (hover) {
+                return { top0: "#72FFFFFF", top1: "#34FFFFFF", top2: "#1AFFFFFF", border: "#E4FFFFFF",
+                         base0: "#60FFFFFF", base1: "#2CFFFFFF", base2: "#16FFFFFF", base3: "#3CFFFFFF",
+                         baseBorder: "#A8FFFFFF", lip: "#F0FFFFFF", bevel: "#C8FFFFFF", gloss: "#4CFFFFFF",
+                         halo0: "#34FFFFFF", halo1: "#70FFFFFF", ring: 1 }
+            }
+            return { top0: "#5EFFFFFF", top1: "#2CFFFFFF", top2: "#14FFFFFF", border: "#B4FFFFFF",
+                     base0: "#48FFFFFF", base1: "#22FFFFFF", base2: "#10FFFFFF", base3: "#30FFFFFF",
+                     baseBorder: "#84FFFFFF", lip: "#DCFFFFFF", bevel: "#A0FFFFFF", gloss: "#40FFFFFF",
+                     halo0: "#26FFFFFF", halo1: "#52FFFFFF", ring: 1 }
+        }
+        if (hover) {
+            return { top0: "#46FFFFFF", top1: "#1EFFFFFF", top2: "#0CFFFFFF", border: "#86FFFFFF",
+                     base0: "#363636", base1: "#1E1E1E", base2: "#0E0E0E", base3: "#2C2C2C",
+                     baseBorder: "#5AFFFFFF", lip: "#A0FFFFFF", bevel: "#80FFFFFF", gloss: "#26FFFFFF",
+                     halo0: "#00FFFFFF", halo1: "#00FFFFFF", ring: 1 }
+        }
+        return { top0: "#32FFFFFF", top1: "#1AFFFFFF", top2: "#0BFFFFFF", border: "#50FFFFFF",
+                 base0: "#282828", base1: "#171717", base2: "#080808", base3: "#1F1F1F",
+                 baseBorder: "#42FFFFFF", lip: "#7AFFFFFF", bevel: "#5AFFFFFF", gloss: "#1FFFFFFF",
+                 halo0: "#00FFFFFF", halo1: "#00FFFFFF", ring: 1 }
+    }
+
+    function chipColors(hasBind, hasMacro, hover) {
+        if (hasBind && hasMacro) {
+            return { top: hover ? "#C4B49CFF" : "#ADB49CFF", bottom: hover ? "#668B5CF6" : "#4D8B5CF6",
+                     border: hover ? "#FFFFFFFF" : "#E6D0C4FF", halo: hover ? "#78A78BFA" : "#59A78BFA" }
+        }
+        if (hasBind) {
+            return { top: hover ? "#99FFFFFF" : "#82FFFFFF", bottom: hover ? "#2EFFFFFF" : "#24FFFFFF",
+                     border: hover ? "#FFFFFFFF" : "#DCFFFFFF", halo: hover ? "#66FFFFFF" : "#4CFFFFFF" }
+        }
+        if (hasMacro) {
+            return { top: hover ? "#68FFFFFF" : "#54FFFFFF", bottom: hover ? "#22FFFFFF" : "#18FFFFFF",
+                     border: hover ? "#E0FFFFFF" : "#B0FFFFFF", halo: hover ? "#52FFFFFF" : "#3CFFFFFF" }
+        }
+        return { top: hover ? "#2CFFFFFF" : "#1EFFFFFF", bottom: hover ? "#12FFFFFF" : "#0AFFFFFF",
+                 border: hover ? "#55FFFFFF" : "#26FFFFFF", halo: "#00FFFFFF" }
+    }
+
     function inspectorMacroEntries() {
         root.dataRev
         root.macroSettings
@@ -272,6 +460,8 @@ Item {
             ? root.prettyKey(String(label))
             : root.prettyKey(key)
         root.showBindList = false
+        root.inspectorAddMacroOpen = false
+        root.macroPickerQuery = ""
         root.inspectorOpen = true
         Qt.callLater(function() { if (root.inspectorOpen) inspectorScrim.forceActiveFocus() })
     }
@@ -281,6 +471,7 @@ Item {
             return
         root.inspectorOpen = false
         root.showBindList = false
+        root.inspectorAddMacroOpen = false
         inspectorClearTimer.restart()
     }
 
@@ -474,6 +665,95 @@ Item {
             font.pixelSize: 23
             font.weight: Theme.wSemiBold
             font.letterSpacing: -0.3
+        }
+
+        // Keyboard search: finds macros and binds and highlights their keys.
+        GlassPanel {
+            id: keySearchBox
+            visible: root.keyboardView
+            x: 214
+            y: 4
+            width: Math.max(160, Math.min(320, sizeSeg.x - x - 16))
+            height: 38
+            radius: 19
+            blur: root.frostLevel
+            backdrop: root.backdrop
+            liquid: true
+            sweep: false
+            hoverSweep: false
+            highlight: searchInput.activeFocus
+            fillTop: "#1AFFFFFF"
+            fillBottom: "#0AFFFFFF"
+            borderColor: "#2AFFFFFF"
+
+            Glyph {
+                x: 14
+                anchors.verticalCenter: parent.verticalCenter
+                name: "search"
+                size: 14
+                stroke: 1.8
+                color: root.searchText !== "" ? Theme.ink : Theme.inkMuted
+            }
+            TextInput {
+                id: searchInput
+                x: 38
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - 38 - (keySearchClear.visible ? 34 : 12)
+                height: parent.height
+                verticalAlignment: TextInput.AlignVCenter
+                text: root.searchText
+                color: Theme.ink
+                selectionColor: "#40FFFFFF"
+                selectedTextColor: Theme.ink
+                font.family: Theme.font
+                font.pixelSize: 12
+                font.weight: Theme.wMedium
+                clip: true
+                onTextEdited: root.searchText = text
+                Keys.onEscapePressed: { root.searchText = ""; focus = false }
+            }
+            Text {
+                visible: root.searchText === ""
+                x: 38
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - 50
+                text: "Search keys, binds, macros\u2026"
+                color: Theme.inkMuted
+                font.family: Theme.font
+                font.pixelSize: 12
+                font.weight: Theme.wRegular
+                elide: Text.ElideRight
+            }
+            Item {
+                id: keySearchClear
+                visible: root.searchText !== ""
+                anchors.right: parent.right
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                width: 26
+                height: 26
+                HoverHandler { id: keySearchClearHover; cursorShape: Qt.PointingHandCursor }
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 13
+                    color: keySearchClearHover.hovered ? "#26FFFFFF" : "transparent"
+                }
+                Glyph {
+                    anchors.centerIn: parent
+                    name: "x"
+                    size: 12
+                    stroke: 2.0
+                    color: Theme.inkSoft
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.searchText = ""
+                        searchInput.focus = true
+                    }
+                }
+            }
         }
 
         // View switch: Keyboard / Fortnite binds.
@@ -781,11 +1061,18 @@ Item {
                                 readonly property bool isSpace: legend === "space"
                                 readonly property bool hasBind: canonical !== "" && root.keyHasBind(canonical)
                                 readonly property bool hasMacro: canonical !== "" && root.keyHasMacro(canonical)
+                                readonly property bool both: hasBind && hasMacro
                                 readonly property bool lit: hasBind || hasMacro
+                                readonly property bool hit: canonical !== "" && root.searchHit(canonical)
+                                readonly property bool dimmed: root.searchActive && !hit
+                                readonly property var tone: root.keyColors(hasBind, hasMacro, keyHover.hovered)
                                 readonly property real depth: root.keyDepthPx
                                 readonly property real capsRadius: Math.max(5, Math.min(11, Math.round(root.keyHPx * 0.18)))
                                 readonly property real capInset: Math.max(3, Math.min(6, Math.round(keyItem.width * 0.075)))
                                 readonly property real topH: Math.max(10, keyItem.height - keyItem.depth)
+
+                                opacity: dimmed ? 0.30 : 1.0
+                                Behavior on opacity { NumberAnimation { duration: 120 } }
 
                                 HoverHandler { id: keyHover; cursorShape: Qt.PointingHandCursor }
 
@@ -799,7 +1086,7 @@ Item {
                                     radius: keyItem.capsRadius + 5
                                     color: "transparent"
                                     border.width: 4
-                                    border.color: keyItem.hasBind ? "#2EFFFFFF" : "#20FFFFFF"
+                                    border.color: keyItem.tone.halo0
                                     antialiasing: true
                                 }
                                 Rectangle {
@@ -811,9 +1098,32 @@ Item {
                                     radius: keyItem.capsRadius + 2
                                     color: "transparent"
                                     border.width: 2
-                                    border.color: keyHover.hovered
-                                                  ? (keyItem.hasBind ? "#70FFFFFF" : "#52FFFFFF")
-                                                  : (keyItem.hasBind ? "#4CFFFFFF" : "#36FFFFFF")
+                                    border.color: keyItem.tone.halo1
+                                    antialiasing: true
+                                }
+                                // Search match: bright rings around the key.
+                                Rectangle {
+                                    visible: keyItem.hit
+                                    x: -5
+                                    y: -5
+                                    width: parent.width + 10
+                                    height: parent.height + 10
+                                    radius: keyItem.capsRadius + 5
+                                    color: "transparent"
+                                    border.width: 2.5
+                                    border.color: "#FFFFFFFF"
+                                    antialiasing: true
+                                }
+                                Rectangle {
+                                    visible: keyItem.hit
+                                    x: -9
+                                    y: -9
+                                    width: parent.width + 18
+                                    height: parent.height + 18
+                                    radius: keyItem.capsRadius + 9
+                                    color: "transparent"
+                                    border.width: 1
+                                    border.color: "#59FFFFFF"
                                     antialiasing: true
                                 }
 
@@ -829,37 +1139,13 @@ Item {
                                     radius: keyItem.capsRadius
                                     antialiasing: true
                                     gradient: Gradient {
-                                        GradientStop {
-                                            position: 0.0
-                                            color: keyItem.hasBind
-                                                   ? (keyHover.hovered ? "#94FFFFFF" : "#74FFFFFF")
-                                                   : (keyItem.hasMacro
-                                                      ? (keyHover.hovered ? "#58FFFFFF" : "#44FFFFFF")
-                                                      : (keyHover.hovered ? "#363636" : "#282828"))
-                                        }
-                                        GradientStop {
-                                            position: 0.52
-                                            color: keyItem.hasBind
-                                                   ? "#3AFFFFFF"
-                                                   : (keyItem.hasMacro ? "#20FFFFFF" : (keyHover.hovered ? "#1E1E1E" : "#171717"))
-                                        }
-                                        GradientStop {
-                                            position: 0.86
-                                            color: keyItem.hasBind
-                                                   ? "#1CFFFFFF"
-                                                   : (keyItem.hasMacro ? "#10FFFFFF" : (keyHover.hovered ? "#0E0E0E" : "#080808"))
-                                        }
-                                        GradientStop {
-                                            position: 1.0
-                                            color: keyItem.hasBind
-                                                   ? "#52FFFFFF"
-                                                   : (keyItem.hasMacro ? "#30FFFFFF" : (keyHover.hovered ? "#2C2C2C" : "#1F1F1F"))
-                                        }
+                                        GradientStop { position: 0.0; color: keyItem.tone.base0 }
+                                        GradientStop { position: 0.52; color: keyItem.tone.base1 }
+                                        GradientStop { position: 0.86; color: keyItem.tone.base2 }
+                                        GradientStop { position: 1.0; color: keyItem.tone.base3 }
                                     }
                                     border.width: 1
-                                    border.color: keyItem.hasBind
-                                                  ? "#C4FFFFFF"
-                                                  : (keyItem.hasMacro ? "#84FFFFFF" : (keyHover.hovered ? "#5AFFFFFF" : "#42FFFFFF"))
+                                    border.color: keyItem.tone.baseBorder
                                     Behavior on border.color { ColorAnimation { duration: 90 } }
                                 }
                                 // Bright lower lip on the front wall of the cap.
@@ -869,7 +1155,7 @@ Item {
                                     width: Math.max(0, keyItem.width - 12)
                                     height: 1.5
                                     radius: 1
-                                    color: keyItem.hasBind ? "#FFFFFFFF" : (keyItem.hasMacro ? "#D8FFFFFF" : "#7AFFFFFF")
+                                    color: keyItem.tone.lip
                                     opacity: keyHover.hovered ? 0.98 : 0.86
                                 }
 
@@ -883,33 +1169,12 @@ Item {
                                     radius: Math.max(4, keyItem.capsRadius - 1)
                                     antialiasing: true
                                     gradient: Gradient {
-                                        GradientStop {
-                                            position: 0.0
-                                            color: keyItem.hasBind
-                                                   ? (keyHover.hovered ? "#A6FFFFFF" : "#8AFFFFFF")
-                                                   : (keyItem.hasMacro
-                                                      ? (keyHover.hovered ? "#6CFFFFFF" : "#56FFFFFF")
-                                                      : (keyHover.hovered ? "#46FFFFFF" : "#32FFFFFF"))
-                                        }
-                                        GradientStop {
-                                            position: 0.5
-                                            color: keyItem.hasBind
-                                                   ? "#44FFFFFF"
-                                                   : (keyItem.hasMacro ? "#2AFFFFFF" : "#1AFFFFFF")
-                                        }
-                                        GradientStop {
-                                            position: 1.0
-                                            color: keyItem.hasBind
-                                                   ? "#22FFFFFF"
-                                                   : (keyItem.hasMacro ? "#12FFFFFF" : "#0BFFFFFF")
-                                        }
+                                        GradientStop { position: 0.0; color: keyItem.tone.top0 }
+                                        GradientStop { position: 0.5; color: keyItem.tone.top1 }
+                                        GradientStop { position: 1.0; color: keyItem.tone.top2 }
                                     }
-                                    border.width: keyItem.hasBind ? 1.3 : 1
-                                    border.color: keyItem.hasBind
-                                                  ? (keyHover.hovered ? "#FFFFFFFF" : "#E6FFFFFF")
-                                                  : (keyItem.hasMacro
-                                                     ? (keyHover.hovered ? "#DCFFFFFF" : "#AEFFFFFF")
-                                                     : (keyHover.hovered ? "#86FFFFFF" : "#50FFFFFF"))
+                                    border.width: keyItem.tone.ring
+                                    border.color: keyItem.tone.border
                                     Behavior on border.color { ColorAnimation { duration: 90 } }
 
                                     // Top gloss inside the cap.
@@ -921,7 +1186,7 @@ Item {
                                         radius: Math.max(2, parent.radius - 2)
                                         antialiasing: true
                                         gradient: Gradient {
-                                            GradientStop { position: 0.0; color: keyItem.lit ? "#4CFFFFFF" : "#1FFFFFFF" }
+                                            GradientStop { position: 0.0; color: keyItem.tone.gloss }
                                             GradientStop { position: 1.0; color: "#00FFFFFF" }
                                         }
                                     }
@@ -932,7 +1197,7 @@ Item {
                                         width: Math.max(0, parent.width - 14)
                                         height: 1
                                         radius: 1
-                                        color: keyItem.hasBind ? "#D0FFFFFF" : (keyItem.hasMacro ? "#A0FFFFFF" : "#5AFFFFFF")
+                                        color: keyItem.tone.bevel
                                         opacity: keyHover.hovered ? 0.9 : 0.7
                                     }
 
@@ -1013,8 +1278,15 @@ Item {
                             id: mouseChip
                             readonly property bool hasBind: root.keyHasBind(modelData.key)
                             readonly property bool hasMacro: root.keyHasMacro(modelData.key)
+                            readonly property bool both: hasBind && hasMacro
+                            readonly property bool hit: root.searchHit(modelData.key)
+                            readonly property bool dimmed: root.searchActive && !hit
+                            readonly property var tone: root.chipColors(hasBind, hasMacro, mouseHover.hovered)
                             width: Math.max(48, mouseChipText.implicitWidth + 18)
                             height: 26
+
+                            opacity: dimmed ? 0.30 : 1.0
+                            Behavior on opacity { NumberAnimation { duration: 120 } }
 
                             HoverHandler { id: mouseHover; cursorShape: Qt.PointingHandCursor }
 
@@ -1028,7 +1300,19 @@ Item {
                                 radius: 10
                                 color: "transparent"
                                 border.width: 2
-                                border.color: mouseChip.hasBind ? "#40FFFFFF" : "#2EFFFFFF"
+                                border.color: mouseChip.tone.halo
+                                antialiasing: true
+                            }
+                            Rectangle {
+                                visible: mouseChip.hit
+                                x: -4
+                                y: -4
+                                width: parent.width + 8
+                                height: parent.height + 8
+                                radius: 11
+                                color: "transparent"
+                                border.width: 2
+                                border.color: "#FFFFFFFF"
                                 antialiasing: true
                             }
                             Rectangle {
@@ -1036,27 +1320,11 @@ Item {
                                 radius: 8
                                 antialiasing: true
                                 gradient: Gradient {
-                                    GradientStop {
-                                        position: 0.0
-                                        color: mouseChip.hasBind
-                                               ? (mouseHover.hovered ? "#8CFFFFFF" : "#70FFFFFF")
-                                               : (mouseChip.hasMacro
-                                                  ? (mouseHover.hovered ? "#50FFFFFF" : "#3CFFFFFF")
-                                                  : (mouseHover.hovered ? "#2CFFFFFF" : "#1EFFFFFF"))
-                                    }
-                                    GradientStop {
-                                        position: 1.0
-                                        color: mouseChip.hasBind
-                                               ? "#24FFFFFF"
-                                               : (mouseChip.hasMacro ? "#14FFFFFF" : "#0AFFFFFF")
-                                    }
+                                    GradientStop { position: 0.0; color: mouseChip.tone.top }
+                                    GradientStop { position: 1.0; color: mouseChip.tone.bottom }
                                 }
-                                border.width: mouseChip.hasBind ? 1.3 : 1
-                                border.color: mouseChip.hasBind
-                                              ? (mouseHover.hovered ? "#FFFFFFFF" : "#D2FFFFFF")
-                                              : (mouseChip.hasMacro
-                                                 ? (mouseHover.hovered ? "#C8FFFFFF" : "#96FFFFFF")
-                                                 : (mouseHover.hovered ? "#55FFFFFF" : "#26FFFFFF"))
+                                border.width: (mouseChip.hasBind || mouseChip.hasMacro) ? 1.3 : 1
+                                border.color: mouseChip.tone.border
                                 Behavior on border.color { ColorAnimation { duration: 90 } }
                             }
 
@@ -1705,11 +1973,262 @@ Item {
                             root.macroSettings
                             return root.inspectorMacroEntries().length === 0
                         }
-                        text: "No macro keys on this key."
+                        text: "No macro assigned to this key."
                         color: Theme.inkFaint
                         font.family: Theme.font
                         font.pixelSize: 12
                         font.weight: Theme.wRegular
+                    }
+
+                    Item { width: 1; height: 2 }
+
+                    // Add macro: assign this key to any macro.
+                    Item {
+                        id: addMacroBtn
+                        width: insCol.width
+                        height: 38
+                        HoverHandler { id: addMacroHover; cursorShape: Qt.PointingHandCursor }
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 11
+                            antialiasing: true
+                            color: root.inspectorAddMacroOpen ? "#26FFFFFF"
+                                   : (addMacroHover.hovered ? "#1CFFFFFF" : "#10FFFFFF")
+                            border.width: 1
+                            border.color: root.inspectorAddMacroOpen ? "#70FFFFFF"
+                                           : (addMacroHover.hovered ? "#52FFFFFF" : "#2EFFFFFF")
+                            Behavior on color { ColorAnimation { duration: 110 } }
+                            Behavior on border.color { ColorAnimation { duration: 110 } }
+                        }
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 7
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "+"
+                                color: Theme.ink
+                                font.family: Theme.font
+                                font.pixelSize: 15
+                                font.weight: Theme.wMedium
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.inspectorAddMacroOpen ? "Close macro picker" : "Add macro"
+                                color: Theme.ink
+                                font.family: Theme.font
+                                font.pixelSize: 12
+                                font.weight: Theme.wSemiBold
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (root.inspectorAddMacroOpen)
+                                    root.inspectorAddMacroOpen = false
+                                else
+                                    root.openMacroPicker()
+                            }
+                        }
+                    }
+
+                    // Macro picker: choose the role, search, then select a macro.
+                    Column {
+                        visible: root.inspectorAddMacroOpen
+                        width: insCol.width
+                        spacing: 8
+
+                        Text {
+                            text: "Assign " + (root.inspectedLabel !== "" ? root.inspectedLabel : root.inspectedKey) + " as"
+                            color: Theme.inkSoft
+                            font.family: Theme.font
+                            font.pixelSize: 12
+                            font.weight: Theme.wMedium
+                        }
+
+                        // Toggle key / Activation key switch.
+                        Item {
+                            width: parent.width
+                            height: 34
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 11
+                                antialiasing: true
+                                color: "#12FFFFFF"
+                                border.width: 1
+                                border.color: "#28FFFFFF"
+                            }
+                            Rectangle {
+                                x: root.macroPickerRole === "activationKey" ? 3 + (parent.width - 6) / 2 : 3
+                                y: 3
+                                width: (parent.width - 6) / 2
+                                height: 28
+                                radius: 9
+                                antialiasing: true
+                                color: "#2EFFFFFF"
+                                border.width: 1
+                                border.color: "#5AFFFFFF"
+                                Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                            }
+                            Row {
+                                id: pickerRoleRow
+                                x: 3
+                                y: 3
+                                width: parent.width - 6
+                                height: 28
+                                spacing: 0
+                                Repeater {
+                                    model: [{ id: "toggleKey", label: "Toggle key" }, { id: "activationKey", label: "Activation key" }]
+                                    delegate: Item {
+                                        width: pickerRoleRow.width / 2
+                                        height: 28
+                                        readonly property bool active: root.macroPickerRole === modelData.id
+                                        HoverHandler { id: roleHover; cursorShape: Qt.PointingHandCursor }
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            color: parent.active ? "#FFFFFF" : (roleHover.hovered ? Theme.inkSoft : Theme.inkMuted)
+                                            font.family: Theme.font
+                                            font.pixelSize: 11
+                                            font.weight: parent.active ? Theme.wSemiBold : Theme.wMedium
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.macroPickerRole = modelData.id
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Search macros.
+                        Item {
+                            width: parent.width
+                            height: 36
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 11
+                                antialiasing: true
+                                color: "#0FFFFFFF"
+                                border.width: 1
+                                border.color: pickerInput.activeFocus ? "#60FFFFFF" : "#28FFFFFF"
+                            }
+                            Glyph {
+                                x: 11
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: "search"
+                                size: 13
+                                stroke: 1.8
+                                color: Theme.inkMuted
+                            }
+                            TextInput {
+                                id: pickerInput
+                                x: 32
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 44
+                                height: parent.height
+                                verticalAlignment: TextInput.AlignVCenter
+                                text: root.macroPickerQuery
+                                color: Theme.ink
+                                selectionColor: "#40FFFFFF"
+                                selectedTextColor: Theme.ink
+                                font.family: Theme.font
+                                font.pixelSize: 12
+                                font.weight: Theme.wMedium
+                                clip: true
+                                onTextEdited: root.macroPickerQuery = text
+                                Keys.onEscapePressed: root.inspectorAddMacroOpen = false
+                            }
+                            Text {
+                                visible: root.macroPickerQuery === ""
+                                x: 32
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Search macros\u2026"
+                                color: Theme.inkMuted
+                                font.family: Theme.font
+                                font.pixelSize: 12
+                                font.weight: Theme.wRegular
+                            }
+                        }
+
+                        Repeater {
+                            model: {
+                                root.dataRev
+                                root.macroSettings
+                                root.macroPickerQuery
+                                return root.filteredMacros()
+                            }
+                            delegate: Item {
+                                readonly property bool allowed: root.macroPickerRole !== "activationKey" || modelData.activation === true
+                                width: insCol.width
+                                height: 44
+                                HoverHandler { id: pickHover; cursorShape: Qt.PointingHandCursor }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 10
+                                    antialiasing: true
+                                    color: pickHover.hovered && allowed ? "#18FFFFFF" : "#0AFFFFFF"
+                                    border.width: 1
+                                    border.color: pickHover.hovered && allowed ? "#40FFFFFF" : "#1AFFFFFF"
+                                    opacity: allowed ? 1.0 : 0.4
+                                }
+                                Column {
+                                    x: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.max(30, parent.width - 24 - 92)
+                                    spacing: 1
+                                    Text {
+                                        width: parent.width
+                                        text: modelData.title
+                                        color: Theme.ink
+                                        font.family: Theme.font
+                                        font.pixelSize: 12
+                                        font.weight: Theme.wMedium
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        width: parent.width
+                                        text: modelData.group + (modelData.activation ? "" : "  \u00b7  Toggle only")
+                                        color: Theme.inkMuted
+                                        font.family: Theme.font
+                                        font.pixelSize: 10
+                                        font.weight: Theme.wRegular
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                                Text {
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: allowed ? root.pickerRoleLabel() : "Toggle only"
+                                    color: allowed ? Theme.inkSoft : Theme.inkMuted
+                                    font.family: Theme.font
+                                    font.pixelSize: 10
+                                    font.weight: Theme.wMedium
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: allowed
+                                    cursorShape: allowed ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onClicked: root.chooseMacroForInspected(modelData.id, modelData.activation)
+                                }
+                            }
+                        }
+
+                        Text {
+                            visible: {
+                                root.dataRev
+                                root.macroSettings
+                                root.macroPickerQuery
+                                return root.filteredMacros().length === 0
+                            }
+                            text: "No macros match \"" + root.macroPickerQuery + "\"."
+                            color: Theme.inkFaint
+                            font.family: Theme.font
+                            font.pixelSize: 11
+                            font.weight: Theme.wRegular
+                        }
                     }
                 }
             }
