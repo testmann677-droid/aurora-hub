@@ -1285,6 +1285,22 @@ Window {
                 win.currentTab = p[1]
             if (p[1] === "keys" && (p[2] === "60" || p[2] === "75" || p[2] === "100"))
                 win.keyboardLayout = p[2]
+        } else if (mode === "keys-bound") {
+            // Keybinds keyboard with demo binds and macro keys lit.
+            applyDemoData()
+            win.view = "tabs"
+            win.currentTab = "keys"
+            win.keyboardLayout = "75"
+        } else if (mode === "keys-bound-60") {
+            applyDemoData()
+            win.view = "tabs"
+            win.currentTab = "keys"
+            win.keyboardLayout = "60"
+        } else if (mode === "keys-bound-100") {
+            applyDemoData()
+            win.view = "tabs"
+            win.currentTab = "keys"
+            win.keyboardLayout = "100"
         } else if (mode === "brand") {
             win.view = "tabs"
             brandTimer.restart()

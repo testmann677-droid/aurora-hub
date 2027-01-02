@@ -1,10 +1,11 @@
 import QtQuick
+import QtQuick.Effects
 import AuroraHub
 import "KeyLayout.js" as KeyLayout
 import "KeybindsData.js" as Keybinds
 
 // Keybinds page.
-//   "keyboard"  — clean flat top-down keyboard (60 / 75 / 100%) + compact mouse row.
+//   "keyboard"  — 3D glass keyboard on a tilted glass deck (60 / 75 / 100%) + compact mouse row.
 //   "fortnite"  — Fortnite binds used by macros: two neutral key slots per bind.
 // Clicking any key, mouse button or bound key opens the Key Inspector.
 Item {
@@ -305,37 +306,44 @@ Item {
         root.bindCaptureRequested(bindId, slot)
     }
 
-    // ——————————————— Keyboard geometry ———————————————
+    // ——————————————— Keyboard geometry (3D glass deck) ———————————————
     property var laidRows: []
     property real padPx: 18
-    property real gapPx: 5
-    property real keyHPx: 44
-    property real rowGapPx: 6
+    property real gapPx: 7
+    property real keyHPx: 52
+    property real rowGapPx: 8
     property real innerWPx: 1000
     property real unitPx: 60
     property real boardX: 18
     property real boardY: 0
-    property real boardHPx: 300
+    property real boardWPx: 900
+    property real boardHPx: 340
+    property real keyDepthPx: 8
 
     function relayout() {
         var compact = root.width < 1100 || root.height < 640
-        var pad = compact ? 14 : 18
-        var gap = compact ? 4 : 5
-        var rowGap = compact ? 5 : 6
+        var pad = compact ? 12 : 18
+        var gap = compact ? 5 : 7
+        var rowGap = compact ? 6 : 8
         var source = KeyLayout.rowsFor(root.layoutId)
         var units = KeyLayout.layoutUnits(root.layoutId)
         var panelW = Math.max(200, root.width - 56)
         var panelH = Math.max(180, root.height - 74 - 20)
         var innerW = Math.max(120, panelW - 2 * pad)
-        var unit = (innerW + gap) / Math.max(1, units)
-        var rows = source.length
         var mouseH = 32
+        var boardAreaH = Math.max(140, panelH - 2 * pad - mouseH - 10)
 
-        var boardMaxH = Math.max(120, panelH - 2 * pad - mouseH - 12)
-        var hByWidth = Math.round(unit * (root.layoutId === "100" ? 0.86 : 0.74))
-        hByWidth = Math.max(30, Math.min(compact ? 42 : 48, hByWidth))
-        var hByHeight = Math.floor((boardMaxH - rowGap * (rows - 1)) / Math.max(1, rows))
-        var keyH = Math.max(24, Math.min(hByWidth, hByHeight))
+        // Leave room for the 3D tilt: the board is slightly narrower than the
+        // panel so the near (bottom) edge never touches the deck sides.
+        var widthFactor = root.layoutId === "100" ? 0.98 : 0.88
+        var boardW = innerW * widthFactor
+        var unit = (boardW + gap) / Math.max(1, units)
+        var rows = source.length
+
+        var hByWidth = Math.round(unit * (root.layoutId === "100" ? 0.88 : 0.84))
+        hByWidth = Math.max(26, Math.min(compact ? 42 : 58, hByWidth))
+        var hByHeight = Math.floor((boardAreaH / 0.86 - rowGap * (rows - 1)) / Math.max(1, rows))
+        var keyH = Math.max(22, Math.min(hByWidth, hByHeight))
         var boardH = rows * keyH + (rows - 1) * rowGap
 
         var out = []
@@ -377,17 +385,19 @@ Item {
         root.rowGapPx = rowGap
         root.innerWPx = innerW
         root.unitPx = unit
-        root.boardX = pad
-        root.boardY = pad + Math.max(0, Math.round((boardMaxH - boardH) / 2))
+        root.boardWPx = boardW
         root.boardHPx = boardH
+        root.boardX = pad + Math.round((innerW - boardW) / 2)
+        root.boardY = pad + Math.round((boardAreaH - boardH) / 2)
+        root.keyDepthPx = Math.max(4, Math.min(9, Math.round(keyH * 0.15)))
         root.laidRows = [{ y: 0, keys: out }]
     }
 
     function keyFontSize(text, isSpace) {
         if (isSpace)
-            return Math.max(9, Math.min(11, Math.round(root.keyHPx * 0.21)))
+            return Math.max(9, Math.min(12, Math.round(root.keyHPx * 0.22)))
         var len = String(text || "").length
-        var base = Math.max(10, Math.min(13, Math.round(root.keyHPx * 0.27)))
+        var base = Math.max(10, Math.min(15, Math.round(root.keyHPx * 0.28)))
         if (len >= 6)
             return 8
         if (len >= 4)
@@ -615,95 +625,307 @@ Item {
             borderColor: "#18FFFFFF"
         }
 
+        // Stage: clips the tilted board and holds the soft floor shadow.
         Item {
-            id: boardClip
-            anchors.fill: parent
+            id: stage
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: mouseStrip.top
             clip: true
 
-            Repeater {
-                model: root.laidRows
-                delegate: Item {
-                    id: rowItem
-                    x: root.boardX
-                    y: root.boardY + modelData.y
-                    width: root.innerWPx
-                    height: root.boardHPx
-                    property var rowKeys: modelData.keys
+            // Soft shadow under the board.
+            Rectangle {
+                id: deckShadowSrc
+                visible: false
+                x: root.boardX - 8
+                y: root.boardY + root.boardHPx * 0.30
+                width: root.boardWPx + 16
+                height: root.boardHPx * 0.76
+                radius: 48
+                color: "#000000"
+                opacity: 0.72
+                layer.enabled: true
+            }
+            MultiEffect {
+                anchors.fill: deckShadowSrc
+                source: deckShadowSrc
+                blurEnabled: true
+                blur: 1.0
+                blurMax: 60
+                autoPaddingEnabled: true
+            }
 
-                    Repeater {
-                        model: rowItem.rowKeys
-                        delegate: Item {
-                            id: keyItem
-                            x: modelData.x
-                            y: modelData.y
-                            width: modelData.w
-                            height: modelData.h !== undefined ? modelData.h : root.keyHPx
+            // Tilted 3D deck: slab with a front edge and glass keycaps on top.
+            Item {
+                id: boardPivot
+                x: root.boardX
+                y: root.boardY
+                width: root.boardWPx
+                height: root.boardHPx
 
-                            readonly property string legend: modelData.legend
-                            readonly property string canonical: modelData.canonical
-                            readonly property string display: modelData.display
-                            readonly property bool isSpace: legend === "space"
-                            readonly property bool hasBind: canonical !== "" && root.keyHasBind(canonical)
-                            readonly property bool hasMacro: canonical !== "" && root.keyHasMacro(canonical)
+                transform: Rotation {
+                    origin.x: boardPivot.width / 2
+                    origin.y: boardPivot.height / 2
+                    axis { x: 1; y: 0; z: 0 }
+                    angle: -24
+                }
 
-                            HoverHandler { id: keyHover; cursorShape: Qt.PointingHandCursor }
+                // Front/side thickness of the keyboard slab.
+                Rectangle {
+                    id: slabFront
+                    x: -16
+                    y: -18 + 12
+                    width: boardPivot.width + 32
+                    height: boardPivot.height + 36
+                    radius: 28
+                    antialiasing: true
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "#F51A1A1A" }
+                        GradientStop { position: 0.72; color: "#F70E0E0E" }
+                        GradientStop { position: 1.0; color: "#FA060606" }
+                    }
+                    border.width: 1
+                    border.color: "#52FFFFFF"
+                }
+                // Bright lip along the bottom edge of the front face.
+                Rectangle {
+                    x: 12
+                    y: slabFront.y + slabFront.height - 3
+                    width: slabFront.width - 24
+                    height: 1
+                    radius: 1
+                    color: "#8CFFFFFF"
+                    opacity: 0.55
+                }
 
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: Math.min(8, Math.max(4, root.keyHPx * 0.17))
-                                antialiasing: true
-                                color: keyItem.hasBind
-                                       ? (keyHover.hovered ? "#FFFFFF" : "#E8E8E8")
-                                       : (keyItem.hasMacro
-                                          ? (keyHover.hovered ? "#3A3A3A" : "#2A2A2A")
-                                          : (keyHover.hovered ? "#1FFFFFFF" : "#12FFFFFF"))
-                                border.width: (keyItem.hasMacro && !keyItem.hasBind) ? 1.5 : 1
-                                border.color: keyItem.hasBind
-                                              ? "#FFFFFF"
-                                              : (keyItem.hasMacro
-                                                 ? (keyHover.hovered ? "#FFFFFF" : "#8C8C8C")
-                                                 : (keyHover.hovered ? "#4AFFFFFF" : "#22FFFFFF"))
-                                Behavior on color { ColorAnimation { duration: 90 } }
-                                Behavior on border.color { ColorAnimation { duration: 90 } }
-                            }
+                // Top plate of the slab (smoked glass).
+                Rectangle {
+                    id: slabTop
+                    x: -16
+                    y: -18
+                    width: boardPivot.width + 32
+                    height: boardPivot.height + 36
+                    radius: 28
+                    antialiasing: true
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "#D9222222" }
+                        GradientStop { position: 0.45; color: "#CF161616" }
+                        GradientStop { position: 1.0; color: "#D90C0C0C" }
+                    }
+                    border.width: 1
+                    border.color: "#47FFFFFF"
+                }
+                // Soft top gloss on the plate.
+                Rectangle {
+                    x: slabTop.x + 3
+                    y: slabTop.y + 3
+                    width: slabTop.width - 6
+                    height: 40
+                    radius: 25
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "#1AFFFFFF" }
+                        GradientStop { position: 1.0; color: "#00FFFFFF" }
+                    }
+                }
+                // Inner hairline just inside the plate rim.
+                Rectangle {
+                    x: slabTop.x + 1
+                    y: slabTop.y + 1
+                    width: slabTop.width - 2
+                    height: slabTop.height - 2
+                    radius: 27
+                    color: "transparent"
+                    border.width: 1
+                    border.color: "#14FFFFFF"
+                }
 
-                            // Small neutral marker for macro keys.
-                            Rectangle {
-                                visible: keyItem.hasMacro
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                anchors.rightMargin: 5
-                                anchors.bottomMargin: 5
-                                width: 4
-                                height: 4
-                                radius: 2
-                                color: keyItem.hasBind ? "#141414" : "#FFFFFF"
-                                opacity: 0.9
-                            }
+                Repeater {
+                    model: root.laidRows
+                    delegate: Item {
+                        id: rowItem
+                        width: boardPivot.width
+                        height: boardPivot.height
+                        property var rowKeys: modelData.keys
 
-                            Text {
-                                anchors.centerIn: parent
-                                width: Math.max(0, parent.width - 4)
-                                horizontalAlignment: Text.AlignHCenter
-                                text: keyItem.display
-                                visible: keyItem.display !== ""
-                                color: keyItem.hasBind
-                                       ? "#141414"
-                                       : (keyItem.hasMacro
-                                          ? "#FFFFFF"
-                                          : (keyHover.hovered ? Theme.ink : Theme.inkMuted))
-                                font.family: Theme.font
-                                font.pixelSize: root.keyFontSize(keyItem.display, keyItem.isSpace)
-                                font.weight: (keyItem.hasBind || keyItem.hasMacro) ? Theme.wSemiBold : Theme.wMedium
-                                elide: Text.ElideRight
-                            }
+                        Repeater {
+                            model: rowItem.rowKeys
+                            delegate: Item {
+                                id: keyItem
+                                x: modelData.x
+                                y: modelData.y
+                                width: modelData.w
+                                height: modelData.h !== undefined ? modelData.h : root.keyHPx
 
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.openInspector(
-                                    keyItem.canonical !== "" ? keyItem.canonical : keyItem.legend,
-                                    keyItem.display !== "" ? keyItem.display : keyItem.legend)
+                                readonly property string legend: modelData.legend
+                                readonly property string canonical: modelData.canonical
+                                readonly property string display: modelData.display
+                                readonly property bool isSpace: legend === "space"
+                                readonly property bool hasBind: canonical !== "" && root.keyHasBind(canonical)
+                                readonly property bool hasMacro: canonical !== "" && root.keyHasMacro(canonical)
+                                readonly property bool lit: hasBind || hasMacro
+                                readonly property real depth: root.keyDepthPx
+                                readonly property real capsRadius: Math.max(5, Math.min(10, Math.round(root.keyHPx * 0.19)))
+
+                                HoverHandler { id: keyHover; cursorShape: Qt.PointingHandCursor }
+
+                                // Soft glass halo around keys that are on.
+                                Rectangle {
+                                    visible: keyItem.lit
+                                    x: -5
+                                    y: -5
+                                    width: parent.width + 10
+                                    height: parent.height + 10
+                                    radius: keyItem.capsRadius + 5
+                                    color: "transparent"
+                                    border.width: 4
+                                    border.color: keyItem.hasBind ? "#2EFFFFFF" : "#20FFFFFF"
+                                    antialiasing: true
+                                }
+                                Rectangle {
+                                    visible: keyItem.lit
+                                    x: -2
+                                    y: -2
+                                    width: parent.width + 4
+                                    height: parent.height + 4
+                                    radius: keyItem.capsRadius + 2
+                                    color: "transparent"
+                                    border.width: 2
+                                    border.color: keyHover.hovered
+                                                  ? (keyItem.hasBind ? "#70FFFFFF" : "#52FFFFFF")
+                                                  : (keyItem.hasBind ? "#4CFFFFFF" : "#36FFFFFF")
+                                    antialiasing: true
+                                }
+
+                                // Extruded front/side face of the glass keycap.
+                                Rectangle {
+                                    x: 0
+                                    y: keyItem.height * 0.42
+                                    width: keyItem.width
+                                    height: keyItem.height * 0.58 + keyItem.depth
+                                    radius: keyItem.capsRadius
+                                    antialiasing: true
+                                    gradient: Gradient {
+                                        GradientStop {
+                                            position: 0.0
+                                            color: keyItem.hasBind
+                                                   ? (keyHover.hovered ? "#5EFFFFFF" : "#4AFFFFFF")
+                                                   : (keyItem.hasMacro
+                                                      ? (keyHover.hovered ? "#3AFFFFFF" : "#2AFFFFFF")
+                                                      : (keyHover.hovered ? "#323232" : "#222222"))
+                                        }
+                                        GradientStop {
+                                            position: 1.0
+                                            color: keyItem.hasBind
+                                                   ? "#26FFFFFF"
+                                                   : (keyItem.hasMacro ? "#12FFFFFF" : "#0E0E0E")
+                                        }
+                                    }
+                                    border.width: 1
+                                    border.color: keyItem.hasBind
+                                                  ? "#8CFFFFFF"
+                                                  : (keyItem.hasMacro ? "#58FFFFFF" : "#30FFFFFF")
+                                    Behavior on border.color { ColorAnimation { duration: 90 } }
+                                }
+                                // Bright lower lip where light catches the cap edge.
+                                Rectangle {
+                                    x: 5
+                                    y: keyItem.height + keyItem.depth - 2
+                                    width: Math.max(0, keyItem.width - 10)
+                                    height: 1
+                                    radius: 1
+                                    color: keyItem.hasBind ? "#E0FFFFFF" : (keyItem.hasMacro ? "#96FFFFFF" : "#42FFFFFF")
+                                    opacity: keyHover.hovered ? 0.95 : 0.72
+                                }
+
+                                // Glass top face.
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    height: keyItem.height
+                                    radius: keyItem.capsRadius
+                                    antialiasing: true
+                                    gradient: Gradient {
+                                        GradientStop {
+                                            position: 0.0
+                                            color: keyItem.hasBind
+                                                   ? (keyHover.hovered ? "#8CFFFFFF" : "#74FFFFFF")
+                                                   : (keyItem.hasMacro
+                                                      ? (keyHover.hovered ? "#52FFFFFF" : "#3EFFFFFF")
+                                                      : (keyHover.hovered ? "#3AFFFFFF" : "#26FFFFFF"))
+                                        }
+                                        GradientStop {
+                                            position: 0.55
+                                            color: keyItem.hasBind
+                                                   ? "#38FFFFFF"
+                                                   : (keyItem.hasMacro ? "#20FFFFFF" : "#14FFFFFF")
+                                        }
+                                        GradientStop {
+                                            position: 1.0
+                                            color: keyItem.hasBind
+                                                   ? "#1FFFFFFF"
+                                                   : (keyItem.hasMacro ? "#0EFFFFFF" : "#0AFFFFFF")
+                                        }
+                                    }
+                                    border.width: keyItem.hasBind ? 1.3 : 1
+                                    border.color: keyItem.hasBind
+                                                  ? (keyHover.hovered ? "#FFFFFFFF" : "#D9FFFFFF")
+                                                  : (keyItem.hasMacro
+                                                     ? (keyHover.hovered ? "#D0FFFFFF" : "#9EFFFFFF")
+                                                     : (keyHover.hovered ? "#78FFFFFF" : "#3DFFFFFF"))
+                                    Behavior on border.color { ColorAnimation { duration: 90 } }
+                                }
+                                // Top gloss inside the cap.
+                                Rectangle {
+                                    x: 3
+                                    y: 2
+                                    width: Math.max(0, keyItem.width - 6)
+                                    height: Math.max(4, keyItem.height * 0.42)
+                                    radius: Math.max(2, keyItem.capsRadius - 2)
+                                    antialiasing: true
+                                    gradient: Gradient {
+                                        GradientStop { position: 0.0; color: keyItem.lit ? "#40FFFFFF" : "#16FFFFFF" }
+                                        GradientStop { position: 1.0; color: "#00FFFFFF" }
+                                    }
+                                }
+
+                                // Small neutral marker for macro keys.
+                                Rectangle {
+                                    visible: keyItem.hasMacro
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.rightMargin: 6
+                                    anchors.topMargin: 6
+                                    width: 5
+                                    height: 5
+                                    radius: 3
+                                    color: "#FFFFFF"
+                                    opacity: keyItem.hasBind ? 0.95 : 0.85
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    width: Math.max(0, parent.width - 6)
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: keyItem.display
+                                    visible: keyItem.display !== ""
+                                    color: keyItem.lit
+                                           ? "#FFFFFF"
+                                           : (keyHover.hovered ? Theme.ink : Theme.inkMuted)
+                                    font.family: Theme.font
+                                    font.pixelSize: root.keyFontSize(keyItem.display, keyItem.isSpace)
+                                    font.weight: keyItem.lit ? Theme.wSemiBold : Theme.wMedium
+                                    elide: Text.ElideRight
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.openInspector(
+                                        keyItem.canonical !== "" ? keyItem.canonical : keyItem.legend,
+                                        keyItem.display !== "" ? keyItem.display : keyItem.legend)
+                                }
                             }
                         }
                     }
@@ -746,22 +968,45 @@ Item {
 
                             HoverHandler { id: mouseHover; cursorShape: Qt.PointingHandCursor }
 
+                            // Soft halo on lit mouse chips (same glass language as the keys).
+                            Rectangle {
+                                visible: mouseChip.hasBind || mouseChip.hasMacro
+                                x: -2
+                                y: -2
+                                width: parent.width + 4
+                                height: parent.height + 4
+                                radius: 10
+                                color: "transparent"
+                                border.width: 2
+                                border.color: mouseChip.hasBind ? "#40FFFFFF" : "#2EFFFFFF"
+                                antialiasing: true
+                            }
                             Rectangle {
                                 anchors.fill: parent
                                 radius: 8
                                 antialiasing: true
-                                color: mouseChip.hasBind
-                                       ? (mouseHover.hovered ? "#FFFFFF" : "#E8E8E8")
-                                       : (mouseChip.hasMacro
-                                          ? (mouseHover.hovered ? "#3A3A3A" : "#2A2A2A")
-                                          : (mouseHover.hovered ? "#1FFFFFFF" : "#12FFFFFF"))
-                                border.width: (mouseChip.hasMacro && !mouseChip.hasBind) ? 1.5 : 1
+                                gradient: Gradient {
+                                    GradientStop {
+                                        position: 0.0
+                                        color: mouseChip.hasBind
+                                               ? (mouseHover.hovered ? "#8CFFFFFF" : "#70FFFFFF")
+                                               : (mouseChip.hasMacro
+                                                  ? (mouseHover.hovered ? "#50FFFFFF" : "#3CFFFFFF")
+                                                  : (mouseHover.hovered ? "#2CFFFFFF" : "#1EFFFFFF"))
+                                    }
+                                    GradientStop {
+                                        position: 1.0
+                                        color: mouseChip.hasBind
+                                               ? "#24FFFFFF"
+                                               : (mouseChip.hasMacro ? "#14FFFFFF" : "#0AFFFFFF")
+                                    }
+                                }
+                                border.width: mouseChip.hasBind ? 1.3 : 1
                                 border.color: mouseChip.hasBind
-                                              ? "#FFFFFF"
+                                              ? (mouseHover.hovered ? "#FFFFFFFF" : "#D2FFFFFF")
                                               : (mouseChip.hasMacro
-                                                 ? (mouseHover.hovered ? "#FFFFFF" : "#8C8C8C")
-                                                 : (mouseHover.hovered ? "#4AFFFFFF" : "#22FFFFFF"))
-                                Behavior on color { ColorAnimation { duration: 90 } }
+                                                 ? (mouseHover.hovered ? "#C8FFFFFF" : "#96FFFFFF")
+                                                 : (mouseHover.hovered ? "#55FFFFFF" : "#26FFFFFF"))
                                 Behavior on border.color { ColorAnimation { duration: 90 } }
                             }
 
@@ -769,9 +1014,9 @@ Item {
                                 id: mouseChipText
                                 anchors.centerIn: parent
                                 text: modelData.label
-                                color: mouseChip.hasBind
-                                       ? "#141414"
-                                       : (mouseChip.hasMacro ? "#FFFFFF" : (mouseHover.hovered ? Theme.ink : Theme.inkMuted))
+                                color: (mouseChip.hasBind || mouseChip.hasMacro)
+                                       ? "#FFFFFF"
+                                       : (mouseHover.hovered ? Theme.ink : Theme.inkMuted)
                                 font.family: Theme.font
                                 font.pixelSize: 11
                                 font.weight: (mouseChip.hasBind || mouseChip.hasMacro) ? Theme.wSemiBold : Theme.wMedium
