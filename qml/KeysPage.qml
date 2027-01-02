@@ -318,7 +318,9 @@ Item {
     property real boardY: 0
     property real boardWPx: 900
     property real boardHPx: 340
-    property real keyDepthPx: 8
+    property real trayPadPx: 16
+    property real trayDepthPx: 12
+    property real keyDepthPx: 9
 
     function relayout() {
         var compact = root.width < 1100 || root.height < 640
@@ -333,18 +335,24 @@ Item {
         var mouseH = 32
         var boardAreaH = Math.max(140, panelH - 2 * pad - mouseH - 10)
 
-        // Leave room for the 3D tilt: the board is slightly narrower than the
-        // panel so the near (bottom) edge never touches the deck sides.
-        var widthFactor = root.layoutId === "100" ? 0.98 : 0.88
+        // The board is drawn straight on, so legends stay sharp and nothing
+        // leaves the panel. 3D comes from the thick tray and the sculpted
+        // glass keycaps.
+        var widthFactor = root.layoutId === "100" ? 0.96 : 0.92
         var boardW = innerW * widthFactor
         var unit = (boardW + gap) / Math.max(1, units)
         var rows = source.length
+        var trayPad = compact ? 14 : 18
+        var trayDepth = compact ? 12 : 16
 
-        var hByWidth = Math.round(unit * (root.layoutId === "100" ? 0.88 : 0.84))
-        hByWidth = Math.max(26, Math.min(compact ? 42 : 58, hByWidth))
-        var hByHeight = Math.floor((boardAreaH / 0.86 - rowGap * (rows - 1)) / Math.max(1, rows))
+        var hByWidth = Math.round(unit * 0.94)
+        hByWidth = Math.max(26, Math.min(root.layoutId === "100" ? 46 : (compact ? 46 : 64), hByWidth))
+        var areaForKeys = Math.max(100, boardAreaH - trayPad * 2 - trayDepth)
+        var hByHeight = Math.floor((areaForKeys - rowGap * (rows - 1)) / Math.max(1, rows))
         var keyH = Math.max(22, Math.min(hByWidth, hByHeight))
         var boardH = rows * keyH + (rows - 1) * rowGap
+        var totalH = boardH + trayPad * 2 + trayDepth
+        var trayY = pad + Math.round((boardAreaH - totalH) / 2)
 
         var out = []
         for (var r = 0; r < source.length; r++) {
@@ -388,8 +396,10 @@ Item {
         root.boardWPx = boardW
         root.boardHPx = boardH
         root.boardX = pad + Math.round((innerW - boardW) / 2)
-        root.boardY = pad + Math.round((boardAreaH - boardH) / 2)
-        root.keyDepthPx = Math.max(4, Math.min(9, Math.round(keyH * 0.15)))
+        root.boardY = trayY + trayPad
+        root.trayPadPx = trayPad
+        root.trayDepthPx = trayDepth
+        root.keyDepthPx = Math.max(7, Math.min(15, Math.round(keyH * 0.24)))
         root.laidRows = [{ y: 0, keys: out }]
     }
 
@@ -625,26 +635,27 @@ Item {
             borderColor: "#18FFFFFF"
         }
 
-        // Stage: clips the tilted board and holds the soft floor shadow.
+        // Stage holds the glass tray, the keycaps and the soft floor shadow.
         Item {
             id: stage
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: mouseStrip.top
-            clip: true
+            clip: false
+            readonly property real trayRadius: Math.max(16, Math.min(26, Math.round(root.trayPadPx * 1.5)))
 
-            // Soft shadow under the board.
+            // Soft floor shadow under the tray.
             Rectangle {
                 id: deckShadowSrc
                 visible: false
-                x: root.boardX - 8
-                y: root.boardY + root.boardHPx * 0.30
-                width: root.boardWPx + 16
-                height: root.boardHPx * 0.76
-                radius: 48
+                x: root.boardX - root.trayPadPx + 12
+                y: root.boardY + root.boardHPx + root.trayPadPx + root.trayDepthPx - 30
+                width: Math.max(20, root.boardWPx + root.trayPadPx * 2 - 24)
+                height: 56
+                radius: 28
                 color: "#000000"
-                opacity: 0.72
+                opacity: 0.8
                 layer.enabled: true
             }
             MultiEffect {
@@ -656,89 +667,96 @@ Item {
                 autoPaddingEnabled: true
             }
 
-            // Tilted 3D deck: slab with a front edge and glass keycaps on top.
+            // Front wall of the tray: the thick lower edge of the glass deck.
+            Rectangle {
+                id: trayFront
+                x: root.boardX - root.trayPadPx
+                y: root.boardY - root.trayPadPx + root.trayDepthPx
+                width: root.boardWPx + root.trayPadPx * 2
+                height: root.boardHPx + root.trayPadPx * 2
+                radius: stage.trayRadius
+                antialiasing: true
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#FF2A2A2A" }
+                    GradientStop { position: 0.5; color: "#FF161616" }
+                    GradientStop { position: 0.86; color: "#FF070707" }
+                    GradientStop { position: 1.0; color: "#FF1E1E1E" }
+                }
+                border.width: 1
+                border.color: "#4DFFFFFF"
+            }
+            // Bright lip along the bottom front edge.
+            Rectangle {
+                x: trayFront.x + 16
+                y: trayFront.y + trayFront.height - 5
+                width: Math.max(40, trayFront.width - 32)
+                height: 1.5
+                radius: 1
+                color: "#D8FFFFFF"
+                opacity: 0.68
+            }
+
+            // Top plate of the tray (smoked glass).
+            Rectangle {
+                id: trayTop
+                x: root.boardX - root.trayPadPx
+                y: root.boardY - root.trayPadPx
+                width: root.boardWPx + root.trayPadPx * 2
+                height: root.boardHPx + root.trayPadPx * 2
+                radius: stage.trayRadius
+                antialiasing: true
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#F02A2A2A" }
+                    GradientStop { position: 0.45; color: "#E8191919" }
+                    GradientStop { position: 1.0; color: "#ED0B0B0B" }
+                }
+                border.width: 1
+                border.color: "#66FFFFFF"
+            }
+            // Soft top gloss on the plate.
+            Rectangle {
+                x: trayTop.x + 3
+                y: trayTop.y + 3
+                width: trayTop.width - 6
+                height: Math.min(46, trayTop.height * 0.32)
+                radius: Math.max(8, stage.trayRadius - 3)
+                antialiasing: true
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#22FFFFFF" }
+                    GradientStop { position: 1.0; color: "#00FFFFFF" }
+                }
+            }
+            // Inner hairline just inside the plate rim.
+            Rectangle {
+                x: trayTop.x + 1
+                y: trayTop.y + 1
+                width: trayTop.width - 2
+                height: trayTop.height - 2
+                radius: Math.max(6, stage.trayRadius - 1)
+                color: "transparent"
+                border.width: 1
+                border.color: "#1AFFFFFF"
+            }
+            // Recessed key bed so the caps sit inside the deck.
+            Rectangle {
+                x: root.boardX - root.gapPx
+                y: root.boardY - root.gapPx
+                width: root.boardWPx + root.gapPx * 2
+                height: root.boardHPx + root.gapPx * 2
+                radius: Math.max(8, root.keyDepthPx + 4)
+                color: "#4A000000"
+                border.width: 1
+                border.color: "#17FFFFFF"
+            }
+
+            // The board is drawn straight on so the legends stay sharp.
+            // Depth comes from the thick tray and the sculpted keycaps.
             Item {
                 id: boardPivot
                 x: root.boardX
                 y: root.boardY
                 width: root.boardWPx
                 height: root.boardHPx
-
-                transform: Rotation {
-                    origin.x: boardPivot.width / 2
-                    origin.y: boardPivot.height / 2
-                    axis { x: 1; y: 0; z: 0 }
-                    angle: -24
-                }
-
-                // Front/side thickness of the keyboard slab.
-                Rectangle {
-                    id: slabFront
-                    x: -16
-                    y: -18 + 12
-                    width: boardPivot.width + 32
-                    height: boardPivot.height + 36
-                    radius: 28
-                    antialiasing: true
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: "#F51A1A1A" }
-                        GradientStop { position: 0.72; color: "#F70E0E0E" }
-                        GradientStop { position: 1.0; color: "#FA060606" }
-                    }
-                    border.width: 1
-                    border.color: "#52FFFFFF"
-                }
-                // Bright lip along the bottom edge of the front face.
-                Rectangle {
-                    x: 12
-                    y: slabFront.y + slabFront.height - 3
-                    width: slabFront.width - 24
-                    height: 1
-                    radius: 1
-                    color: "#8CFFFFFF"
-                    opacity: 0.55
-                }
-
-                // Top plate of the slab (smoked glass).
-                Rectangle {
-                    id: slabTop
-                    x: -16
-                    y: -18
-                    width: boardPivot.width + 32
-                    height: boardPivot.height + 36
-                    radius: 28
-                    antialiasing: true
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: "#D9222222" }
-                        GradientStop { position: 0.45; color: "#CF161616" }
-                        GradientStop { position: 1.0; color: "#D90C0C0C" }
-                    }
-                    border.width: 1
-                    border.color: "#47FFFFFF"
-                }
-                // Soft top gloss on the plate.
-                Rectangle {
-                    x: slabTop.x + 3
-                    y: slabTop.y + 3
-                    width: slabTop.width - 6
-                    height: 40
-                    radius: 25
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: "#1AFFFFFF" }
-                        GradientStop { position: 1.0; color: "#00FFFFFF" }
-                    }
-                }
-                // Inner hairline just inside the plate rim.
-                Rectangle {
-                    x: slabTop.x + 1
-                    y: slabTop.y + 1
-                    width: slabTop.width - 2
-                    height: slabTop.height - 2
-                    radius: 27
-                    color: "transparent"
-                    border.width: 1
-                    border.color: "#14FFFFFF"
-                }
 
                 Repeater {
                     model: root.laidRows
@@ -765,7 +783,9 @@ Item {
                                 readonly property bool hasMacro: canonical !== "" && root.keyHasMacro(canonical)
                                 readonly property bool lit: hasBind || hasMacro
                                 readonly property real depth: root.keyDepthPx
-                                readonly property real capsRadius: Math.max(5, Math.min(10, Math.round(root.keyHPx * 0.19)))
+                                readonly property real capsRadius: Math.max(5, Math.min(11, Math.round(root.keyHPx * 0.18)))
+                                readonly property real capInset: Math.max(3, Math.min(6, Math.round(keyItem.width * 0.075)))
+                                readonly property real topH: Math.max(10, keyItem.height - keyItem.depth)
 
                                 HoverHandler { id: keyHover; cursorShape: Qt.PointingHandCursor }
 
@@ -797,117 +817,147 @@ Item {
                                     antialiasing: true
                                 }
 
-                                // Extruded front/side face of the glass keycap.
+                                // Lower shell of the keycap: a thick glass block.
+                                // The top face sits on it, so the sides and the
+                                // front wall show and the cap reads as 3D.
                                 Rectangle {
+                                    id: capBase
                                     x: 0
-                                    y: keyItem.height * 0.42
+                                    y: 2
                                     width: keyItem.width
-                                    height: keyItem.height * 0.58 + keyItem.depth
+                                    height: keyItem.height - 2
                                     radius: keyItem.capsRadius
                                     antialiasing: true
                                     gradient: Gradient {
                                         GradientStop {
                                             position: 0.0
                                             color: keyItem.hasBind
-                                                   ? (keyHover.hovered ? "#5EFFFFFF" : "#4AFFFFFF")
+                                                   ? (keyHover.hovered ? "#94FFFFFF" : "#74FFFFFF")
                                                    : (keyItem.hasMacro
-                                                      ? (keyHover.hovered ? "#3AFFFFFF" : "#2AFFFFFF")
-                                                      : (keyHover.hovered ? "#323232" : "#222222"))
+                                                      ? (keyHover.hovered ? "#58FFFFFF" : "#44FFFFFF")
+                                                      : (keyHover.hovered ? "#363636" : "#282828"))
+                                        }
+                                        GradientStop {
+                                            position: 0.52
+                                            color: keyItem.hasBind
+                                                   ? "#3AFFFFFF"
+                                                   : (keyItem.hasMacro ? "#20FFFFFF" : (keyHover.hovered ? "#1E1E1E" : "#171717"))
+                                        }
+                                        GradientStop {
+                                            position: 0.86
+                                            color: keyItem.hasBind
+                                                   ? "#1CFFFFFF"
+                                                   : (keyItem.hasMacro ? "#10FFFFFF" : (keyHover.hovered ? "#0E0E0E" : "#080808"))
                                         }
                                         GradientStop {
                                             position: 1.0
                                             color: keyItem.hasBind
-                                                   ? "#26FFFFFF"
-                                                   : (keyItem.hasMacro ? "#12FFFFFF" : "#0E0E0E")
+                                                   ? "#52FFFFFF"
+                                                   : (keyItem.hasMacro ? "#30FFFFFF" : (keyHover.hovered ? "#2C2C2C" : "#1F1F1F"))
                                         }
                                     }
                                     border.width: 1
                                     border.color: keyItem.hasBind
-                                                  ? "#8CFFFFFF"
-                                                  : (keyItem.hasMacro ? "#58FFFFFF" : "#30FFFFFF")
+                                                  ? "#C4FFFFFF"
+                                                  : (keyItem.hasMacro ? "#84FFFFFF" : (keyHover.hovered ? "#5AFFFFFF" : "#42FFFFFF"))
                                     Behavior on border.color { ColorAnimation { duration: 90 } }
                                 }
-                                // Bright lower lip where light catches the cap edge.
+                                // Bright lower lip on the front wall of the cap.
                                 Rectangle {
-                                    x: 5
-                                    y: keyItem.height + keyItem.depth - 2
-                                    width: Math.max(0, keyItem.width - 10)
-                                    height: 1
+                                    x: 6
+                                    y: keyItem.height - 5
+                                    width: Math.max(0, keyItem.width - 12)
+                                    height: 1.5
                                     radius: 1
-                                    color: keyItem.hasBind ? "#E0FFFFFF" : (keyItem.hasMacro ? "#96FFFFFF" : "#42FFFFFF")
-                                    opacity: keyHover.hovered ? 0.95 : 0.72
+                                    color: keyItem.hasBind ? "#FFFFFFFF" : (keyItem.hasMacro ? "#D8FFFFFF" : "#7AFFFFFF")
+                                    opacity: keyHover.hovered ? 0.98 : 0.86
                                 }
 
-                                // Glass top face.
+                                // Tapered glass top face, narrower than the base.
                                 Rectangle {
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.top: parent.top
-                                    height: keyItem.height
-                                    radius: keyItem.capsRadius
+                                    id: capTop
+                                    x: keyItem.capInset
+                                    y: 0
+                                    width: Math.max(6, keyItem.width - keyItem.capInset * 2)
+                                    height: keyItem.topH
+                                    radius: Math.max(4, keyItem.capsRadius - 1)
                                     antialiasing: true
                                     gradient: Gradient {
                                         GradientStop {
                                             position: 0.0
                                             color: keyItem.hasBind
-                                                   ? (keyHover.hovered ? "#8CFFFFFF" : "#74FFFFFF")
+                                                   ? (keyHover.hovered ? "#A6FFFFFF" : "#8AFFFFFF")
                                                    : (keyItem.hasMacro
-                                                      ? (keyHover.hovered ? "#52FFFFFF" : "#3EFFFFFF")
-                                                      : (keyHover.hovered ? "#3AFFFFFF" : "#26FFFFFF"))
+                                                      ? (keyHover.hovered ? "#6CFFFFFF" : "#56FFFFFF")
+                                                      : (keyHover.hovered ? "#46FFFFFF" : "#32FFFFFF"))
                                         }
                                         GradientStop {
-                                            position: 0.55
+                                            position: 0.5
                                             color: keyItem.hasBind
-                                                   ? "#38FFFFFF"
-                                                   : (keyItem.hasMacro ? "#20FFFFFF" : "#14FFFFFF")
+                                                   ? "#44FFFFFF"
+                                                   : (keyItem.hasMacro ? "#2AFFFFFF" : "#1AFFFFFF")
                                         }
                                         GradientStop {
                                             position: 1.0
                                             color: keyItem.hasBind
-                                                   ? "#1FFFFFFF"
-                                                   : (keyItem.hasMacro ? "#0EFFFFFF" : "#0AFFFFFF")
+                                                   ? "#22FFFFFF"
+                                                   : (keyItem.hasMacro ? "#12FFFFFF" : "#0BFFFFFF")
                                         }
                                     }
                                     border.width: keyItem.hasBind ? 1.3 : 1
                                     border.color: keyItem.hasBind
-                                                  ? (keyHover.hovered ? "#FFFFFFFF" : "#D9FFFFFF")
+                                                  ? (keyHover.hovered ? "#FFFFFFFF" : "#E6FFFFFF")
                                                   : (keyItem.hasMacro
-                                                     ? (keyHover.hovered ? "#D0FFFFFF" : "#9EFFFFFF")
-                                                     : (keyHover.hovered ? "#78FFFFFF" : "#3DFFFFFF"))
+                                                     ? (keyHover.hovered ? "#DCFFFFFF" : "#AEFFFFFF")
+                                                     : (keyHover.hovered ? "#86FFFFFF" : "#50FFFFFF"))
                                     Behavior on border.color { ColorAnimation { duration: 90 } }
-                                }
-                                // Top gloss inside the cap.
-                                Rectangle {
-                                    x: 3
-                                    y: 2
-                                    width: Math.max(0, keyItem.width - 6)
-                                    height: Math.max(4, keyItem.height * 0.42)
-                                    radius: Math.max(2, keyItem.capsRadius - 2)
-                                    antialiasing: true
-                                    gradient: Gradient {
-                                        GradientStop { position: 0.0; color: keyItem.lit ? "#40FFFFFF" : "#16FFFFFF" }
-                                        GradientStop { position: 1.0; color: "#00FFFFFF" }
+
+                                    // Top gloss inside the cap.
+                                    Rectangle {
+                                        x: 4
+                                        y: 3
+                                        width: Math.max(0, parent.width - 8)
+                                        height: Math.max(4, parent.height * 0.42)
+                                        radius: Math.max(2, parent.radius - 2)
+                                        antialiasing: true
+                                        gradient: Gradient {
+                                            GradientStop { position: 0.0; color: keyItem.lit ? "#4CFFFFFF" : "#1FFFFFFF" }
+                                            GradientStop { position: 1.0; color: "#00FFFFFF" }
+                                        }
+                                    }
+                                    // Light catching the front bevel of the top face.
+                                    Rectangle {
+                                        x: 7
+                                        y: parent.height - 3
+                                        width: Math.max(0, parent.width - 14)
+                                        height: 1
+                                        radius: 1
+                                        color: keyItem.hasBind ? "#D0FFFFFF" : (keyItem.hasMacro ? "#A0FFFFFF" : "#5AFFFFFF")
+                                        opacity: keyHover.hovered ? 0.9 : 0.7
+                                    }
+
+                                    // Small neutral marker for macro keys.
+                                    Rectangle {
+                                        visible: keyItem.hasMacro
+                                        anchors.right: parent.right
+                                        anchors.top: parent.top
+                                        anchors.rightMargin: 5
+                                        anchors.topMargin: 5
+                                        width: 5
+                                        height: 5
+                                        radius: 3
+                                        color: "#FFFFFF"
+                                        opacity: keyItem.hasBind ? 0.95 : 0.85
                                     }
                                 }
 
-                                // Small neutral marker for macro keys.
-                                Rectangle {
-                                    visible: keyItem.hasMacro
-                                    anchors.right: parent.right
-                                    anchors.top: parent.top
-                                    anchors.rightMargin: 6
-                                    anchors.topMargin: 6
-                                    width: 5
-                                    height: 5
-                                    radius: 3
-                                    color: "#FFFFFF"
-                                    opacity: keyItem.hasBind ? 0.95 : 0.85
-                                }
-
                                 Text {
-                                    anchors.centerIn: parent
-                                    width: Math.max(0, parent.width - 6)
+                                    x: keyItem.capInset
+                                    y: 0
+                                    width: Math.max(0, keyItem.width - keyItem.capInset * 2)
+                                    height: keyItem.topH
                                     horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
                                     text: keyItem.display
                                     visible: keyItem.display !== ""
                                     color: keyItem.lit
