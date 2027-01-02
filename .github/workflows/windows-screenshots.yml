@@ -24,16 +24,16 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $parts = @(Get-ChildItem -Path 'ci/redesign' -Filter 'source.part*.b64' -ErrorAction SilentlyContinue | Sort-Object Name)
           if ($parts.Count -eq 0) {
-            Write-Host 'No source bundle present; building repository files as checked out.'
-            exit 0
+            Write-Host 'No source bundle present; using repository files as checked out.'
+          } else {
+            $b64 = (($parts | ForEach-Object { (Get-Content $_.FullName -Raw).Trim() }) -join '') -replace '\s', ''
+            $archive = Join-Path $PWD 'source.tar.xz'
+            [IO.File]::WriteAllBytes($archive, [Convert]::FromBase64String($b64))
+            tar -xf $archive -C $PWD.Path
+            if ($LASTEXITCODE -ne 0) { throw "tar extraction failed with exit code $LASTEXITCODE" }
+            Remove-Item $archive -Force
           }
-          $b64 = (($parts | ForEach-Object { (Get-Content $_.FullName -Raw).Trim() }) -join '') -replace '\s', ''
-          $archive = Join-Path $PWD 'source.tar.xz'
-          [IO.File]::WriteAllBytes($archive, [Convert]::FromBase64String($b64))
-          tar -xf $archive -C $PWD.Path
-          if ($LASTEXITCODE -ne 0) { throw "tar extraction failed with exit code $LASTEXITCODE" }
-          Remove-Item $archive -Force
-          # Optional source patch layered on top of the bundle.
+          # Optional source patch layered on top of the source.
           if (Test-Path 'ci/redesign/override.patch') {
             # Normalize both files the patch touches to LF before applying it.
             foreach ($rel in @('src/macros_selftest.cpp', 'qml/Main.qml')) {
@@ -59,9 +59,9 @@ jobs:
             }
             Write-Host 'Applied source patch ci/redesign/override.patch.'
           }
-          Remove-Item (Join-Path $PWD 'ci/redesign') -Recurse -Force
+          if (Test-Path 'ci/redesign') { Remove-Item (Join-Path $PWD 'ci/redesign') -Recurse -Force }
           Add-Content -Path $env:GITHUB_ENV -Value 'RESTORED_SOURCE=1'
-          Write-Host "Restored $($parts.Count) source chunks and removed the bundle from the tree."
+          Write-Host 'Source files are ready and ci/redesign was removed from the tree.'
 
       - name: Install Qt 6.8.3 (MSVC 2022 x64)
         uses: jurplel/install-qt-action@v4
@@ -380,7 +380,7 @@ jobs:
           retention-days: 14
 
       - name: Promote restored source to main
-        if: success() && env.RESTORED_SOURCE == '1'
+        if: success()
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
