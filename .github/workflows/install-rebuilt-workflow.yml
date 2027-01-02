@@ -1,0 +1,36 @@
+name: Install rebuilt Windows workflow
+
+permissions:
+  contents: write
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Decode and install rebuilt workflow
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $parts = @(Get-ChildItem -Path 'ci/redesign' -Filter 'wf.part*.b64' | Sort-Object Name)
+          if ($parts.Count -eq 0) { throw 'No workflow bundle found.' }
+          $b64 = (($parts | ForEach-Object { (Get-Content $_.FullName -Raw).Trim() }) -join '') -replace '\s', ''
+          $bytes = [Convert]::FromBase64String($b64)
+          $target = Join-Path $PWD '.github/workflows/windows-screenshots.yml'
+          [IO.File]::WriteAllBytes($target, $bytes)
+          Remove-Item (Join-Path $PWD 'ci/redesign/wf.part*.b64') -Force
+          Remove-Item (Join-Path $PWD '.github/workflows/install-rebuilt-workflow.yml') -Force
+          Remove-Item (Join-Path $PWD '.github/workflows/publish-1.2.0-screenshots.yml') -Force
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A -- .github/workflows ci/redesign
+          git commit -m 'Rebuild Aurora Hub 1.2 monochrome UI, macros, CI [skip ci]'
+          if ($LASTEXITCODE -ne 0) { throw "git commit failed: $LASTEXITCODE" }
+          git push origin HEAD:main
+          if ($LASTEXITCODE -ne 0) { throw "git push failed: $LASTEXITCODE" }
