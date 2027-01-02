@@ -35,13 +35,16 @@ jobs:
           Remove-Item $archive -Force
           # Optional source patch layered on top of the bundle.
           if (Test-Path 'ci/redesign/override.patch') {
+            # Normalize both files the patch touches to LF before applying it.
+            foreach ($rel in @('src/macros_selftest.cpp', 'qml/Main.qml')) {
+              $srcPath = Join-Path $PWD $rel
+              $raw = [IO.File]::ReadAllText($srcPath)
+              $crlfCount = ([regex]::Matches($raw, "`r`n")).Count
+              $lfCount = ([regex]::Matches($raw, "`n")).Count
+              Write-Host "$rel before apply: chars=$($raw.Length) lf=$lfCount crlf=$crlfCount sha=$((Get-FileHash $srcPath -Algorithm SHA256).Hash)"
+              [IO.File]::WriteAllText($srcPath, $raw.Replace("`r`n", "`n"))
+            }
             $srcPath = Join-Path $PWD 'src/macros_selftest.cpp'
-            $raw = [IO.File]::ReadAllText($srcPath)
-            $crlfCount = ([regex]::Matches($raw, "`r`n")).Count
-            $lfCount = ([regex]::Matches($raw, "`n")).Count
-            Write-Host "selftest before apply: chars=$($raw.Length) lf=$lfCount crlf=$crlfCount sha=$((Get-FileHash $srcPath -Algorithm SHA256).Hash)"
-            $norm = $raw.Replace("`r`n", "`n")
-            [IO.File]::WriteAllText($srcPath, $norm)
             $patchPath = Join-Path $env:RUNNER_TEMP 'override.patch'
             $patchText = [IO.File]::ReadAllText((Join-Path $PWD 'ci/redesign/override.patch')).Replace("`r`n", "`n")
             [IO.File]::WriteAllText($patchPath, $patchText)
