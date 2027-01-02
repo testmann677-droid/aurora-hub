@@ -59,10 +59,6 @@ jobs:
             --repo "$REPO" \
             --target main \
             --title "Aurora Hub 1.2.0 screenshots (2027-01-02 00:22 UTC)" \
-            --notes "Aurora Hub 1.2.0 screenshots from the Windows CI run 53213267654.
-
-- 28 PNG screenshots and the capture log run.log are committed in screenshots/aurora-hub-1.2.0/ on main.
-- aurora-hub-screenshots-windows.zip is the original CI screenshots asset from the v1.2.0 release.
-- App and setup assets stay on the v1.2.0 release." \
+            --notes "Aurora Hub 1.2.0 screenshots from the Windows CI run 53213267654. 28 PNG screenshots and run.log are in screenshots/aurora-hub-1.2.0/ on main. aurora-hub-screenshots-windows.zip is the original CI screenshots asset from the v1.2.0 release. App and setup assets stay on the v1.2.0 release." \
             --latest=false \
             --label "Windows CI screenshots (Aurora Hub 1.2.0)"
